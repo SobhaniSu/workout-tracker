@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import { MobileNav } from "@/components/layout/mobile-nav";
 import { Sidebar } from "@/components/layout/sidebar";
+import { ServiceWorkerRegister } from "@/components/pwa/sw-register";
 import { Providers } from "@/components/providers";
 import "./globals.css";
 
@@ -21,6 +22,37 @@ export const metadata: Metadata = {
     template: "%s · Workout Tracker",
   },
   description: "Personal training operating system.",
+  icons: {
+    icon: "/icons/icon-192.png",
+    apple: "/icons/apple-touch-icon.png",
+  },
+  appleWebApp: {
+    capable: true,
+    title: "Workouts",
+    statusBarStyle: "black-translucent",
+    startupImage: [
+      {
+        url: "/icons/splash-1290x2796.png",
+        media:
+          "(device-width: 430px) and (device-height: 932px) and (-webkit-device-pixel-ratio: 3)",
+      },
+      {
+        url: "/icons/splash-1179x2556.png",
+        media:
+          "(device-width: 393px) and (device-height: 852px) and (-webkit-device-pixel-ratio: 3)",
+      },
+      {
+        url: "/icons/splash-1170x2532.png",
+        media:
+          "(device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3)",
+      },
+      {
+        url: "/icons/splash-828x1792.png",
+        media:
+          "(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 2)",
+      },
+    ],
+  },
 };
 
 export const viewport: Viewport = {
@@ -46,6 +78,7 @@ export default function RootLayout({
             </div>
           </main>
           <MobileNav />
+          <ServiceWorkerRegister />
         </Providers>
       </body>
     </html>

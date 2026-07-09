@@ -15,8 +15,9 @@ generator client {
 }
 
 datasource db {
-  provider = "sqlite" // → "postgresql" at deployment (see ARCHITECTURE.md)
-  url      = env("DATABASE_URL")
+  provider  = "postgresql" // Neon in production; see DEPLOYMENT.md
+  url       = env("DATABASE_URL") // pooled connection (PgBouncer) in production
+  directUrl = env("DIRECT_URL") // direct connection for migrations
 }
 
 // ── Enums ─────────────────────────────────────────────────────────────
@@ -112,9 +113,20 @@ enum WeightUnit {
 
 // ── Identity ──────────────────────────────────────────────────────────
 
+// Magic-link one-time tokens (Auth.js email flow). Sessions themselves are
+// JWT cookies — deliberately no Account/Session tables.
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
+
 model User {
   id         String     @id @default(cuid())
   name       String
+  email      String?    @unique // linked to the authenticated identity (Auth.js)
   weightUnit WeightUnit @default(KG)
   createdAt  DateTime   @default(now())
 

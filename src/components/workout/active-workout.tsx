@@ -17,6 +17,10 @@ import { ConfirmSheet } from "@/components/ui/confirm-sheet";
 import { Menu, MenuItem } from "@/components/ui/menu";
 import { DEFAULT_REPS } from "@/lib/prefill-core";
 import { resolveRestSeconds } from "@/lib/rest-config";
+import {
+  clearSessionSnapshot,
+  saveSessionSnapshot,
+} from "@/lib/session-snapshot";
 import { formatClock } from "@/lib/utils";
 import {
   addExerciseAction,
@@ -102,6 +106,13 @@ export function ActiveWorkout({
   const [confirmBusy, setConfirmBusy] = useState(false);
 
   const workout = state.workout;
+
+  // Offline resilience: mirror the session locally on every change so the
+  // offline fallback can show it and nothing feels lost on flaky WiFi.
+  useEffect(() => {
+    if (mode !== "active") return;
+    saveSessionSnapshot(workout);
+  }, [workout, mode]);
 
   // Auto-advance can expand a card below the fold — keep it in view.
   const initialRender = useRef(true);
@@ -352,6 +363,7 @@ export function ActiveWorkout({
     const result = await discardWorkoutAction({ workoutId: workout.id });
     setConfirmBusy(false);
     if (result.ok) {
+      clearSessionSnapshot();
       router.push("/");
     }
   }
@@ -419,6 +431,11 @@ export function ActiveWorkout({
               </span>
               {queue.status === "syncing" && (
                 <span className="text-xs text-fg-subtle">Saving…</span>
+              )}
+              {queue.status === "retrying" && (
+                <span className="text-xs text-warning">
+                  Offline — will sync
+                </span>
               )}
               {queue.status === "idle" && (
                 <Check className="size-3 text-fg-subtle" aria-label="Saved" />

@@ -8,6 +8,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Sheet } from "@/components/ui/sheet";
 import { PR_TYPE_LABELS } from "@/lib/constants";
+import { clearSessionSnapshot } from "@/lib/session-snapshot";
 import { formatVolumeKg, formatWeight } from "@/lib/utils";
 import { saveWorkoutAsTemplateAction } from "@/server/actions/templates";
 import { finishWorkoutAction } from "@/server/actions/workouts";
@@ -71,6 +72,7 @@ export function FinishFlow({
       await drain();
       const result = await finishWorkoutAction({ workoutId });
       if (!result.ok) throw new Error(result.error);
+      clearSessionSnapshot();
       if (mode === "edit") {
         router.push(`/workouts/${workoutId}`);
         return;

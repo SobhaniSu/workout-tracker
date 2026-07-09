@@ -1,6 +1,7 @@
 import { Download, FileJson, FileSpreadsheet, ShieldCheck } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { auth, signOut } from "@/auth";
 import { Card } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
 import { plural } from "@/lib/utils";
@@ -11,7 +12,7 @@ export const metadata: Metadata = { title: "Settings" };
 export const dynamic = "force-dynamic";
 
 export default async function SettingsPage() {
-  const integrity = await runIntegrityChecks();
+  const [integrity, session] = await Promise.all([runIntegrityChecks(), auth()]);
 
   return (
     <>
@@ -97,9 +98,28 @@ export default async function SettingsPage() {
         <Card className="p-5">
           <h2 className="text-sm font-semibold tracking-tight">About</h2>
           <p className="mt-1.5 text-sm text-fg-muted">
-            Workout Tracker v{APP_VERSION} · Next.js + Prisma (SQLite) · all
-            data lives locally in <span className="font-mono">prisma/dev.db</span>
+            Workout Tracker v{APP_VERSION} · Next.js + Prisma (PostgreSQL)
           </p>
+          {session?.user?.email && (
+            <div className="mt-3 flex items-center justify-between gap-3">
+              <p className="text-sm text-fg-subtle">
+                Signed in as {session.user.email}
+              </p>
+              <form
+                action={async () => {
+                  "use server";
+                  await signOut({ redirectTo: "/signin" });
+                }}
+              >
+                <button
+                  type="submit"
+                  className="rounded-field border border-border px-3 py-1.5 text-xs font-medium text-fg-muted hover:bg-surface-2 hover:text-fg"
+                >
+                  Sign out
+                </button>
+              </form>
+            </div>
+          )}
         </Card>
       </div>
     </>
