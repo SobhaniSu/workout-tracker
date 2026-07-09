@@ -1,0 +1,385 @@
+"use client";
+
+// Import wizard: paste → preview with corrections → report. The server never
+// writes anything until the user commits reviewed workouts.
+import { CheckCircle2, FileUp, Loader2, TriangleAlert } from "lucide-react";
+import Link from "next/link";
+import { useState } from "react";
+import { Card } from "@/components/ui/card";
+import { cn, formatWeight, plural } from "@/lib/utils";
+import { commitImportAction, prepareImportAction } from "@/server/actions/import";
+import type { CommitWorkout } from "@/server/services/import";
+import type {
+  ImportCommitResultDTO,
+  ImportPreviewDTO,
+  ImportWorkoutDTO,
+} from "@/types/import";
+import type { LibraryExerciseDTO } from "@/types/workout";
+
+type Step = "input" | "preview" | "report";
+
+const STATUS_META: Record<
+  ImportWorkoutDTO["status"],
+  { label: string; className: string }
+> = {
+  ready: { label: "Ready", className: "bg-success-soft text-success" },
+  "needs-review": { label: "Review", className: "bg-warning/10 text-warning" },
+  duplicate: { label: "Duplicate", className: "bg-surface-2 text-fg-muted" },
+};
+
+function setsSummary(sets: ImportWorkoutDTO["exercises"][number]["sets"]): string {
+  return sets
+    .map((set) =>
+      set.weightKg !== null
+        ? `${formatWeight(set.weightKg)}×${set.reps}`
+        : `${set.reps}`,
+    )
+    .join(" · ");
+}
+
+export function ImportFlow({ library }: { library: LibraryExerciseDTO[] }) {
+  const [step, setStep] = useState<Step>("input");
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [preview, setPreview] = useState<ImportPreviewDTO | null>(null);
+  const [included, setIncluded] = useState<Record<string, boolean>>({});
+  const [dates, setDates] = useState<Record<string, string>>({});
+  const [resolutions, setResolutions] = useState<Record<string, string>>({});
+  const [report, setReport] = useState<ImportCommitResultDTO | null>(null);
+
+  async function prepare() {
+    setBusy(true);
+    setError(null);
+    const result = await prepareImportAction({ text });
+    setBusy(false);
+    if (!result.ok) {
+      setError(result.error);
+      return;
+    }
+    const data = result.data;
+    setPreview(data);
+    setIncluded(
+      Object.fromEntries(
+        data.workouts.map((w) => [w.key, w.status !== "duplicate"]),
+      ),
+    );
+    setDates({});
+    setResolutions(
+      Object.fromEntries(
+        data.workouts.flatMap((w) =>
+          w.exercises.map((e) => [
+            e.key,
+            e.exerciseId
+              ? `ex:${e.exerciseId}`
+              : e.suggestion
+                ? `ex:${e.suggestion.id}`
+                : "create",
+          ]),
+        ),
+      ),
+    );
+    setStep("preview");
+  }
+
+  function effectiveDate(workout: ImportWorkoutDTO): string | null {
+    return dates[workout.key] ?? workout.date;
+  }
+
+  function buildPayload(): CommitWorkout[] {
+    if (!preview) return [];
+    return preview.workouts
+      .filter((w) => included[w.key] && effectiveDate(w) !== null)
+      .map((w) => ({
+        date: effectiveDate(w)!,
+        name: w.name ?? "Workout",
+        force: w.status === "duplicate",
+        exercises: w.exercises.map((e) => {
+          const choice = resolutions[e.key] ?? "skip";
+          return {
+            resolution:
+              choice === "skip"
+                ? ({ kind: "skip" } as const)
+                : choice === "create"
+                  ? ({ kind: "create", name: e.rawName } as const)
+                  : ({ kind: "existing", exerciseId: choice.slice(3) } as const),
+            sets: e.sets.map((set) => ({
+              type: set.type,
+              weightKg: set.weightKg,
+              reps: set.reps,
+            })),
+          };
+        }),
+      }));
+  }
+
+  async function commit() {
+    setBusy(true);
+    setError(null);
+    const result = await commitImportAction({ workouts: buildPayload() });
+    setBusy(false);
+    if (!result.ok) {
+      setError(result.error);
+      return;
+    }
+    setReport(result.data);
+    setStep("report");
+  }
+
+  if (step === "input") {
+    return (
+      <div className="space-y-4">
+        <p className="text-sm leading-relaxed text-fg-muted">
+          Paste your workout notes below (or pick a .txt export). Dates start
+          workouts, exercise names start blocks, and set lines like{" "}
+          <span className="text-fg">80x8 80x8</span>,{" "}
+          <span className="text-fg">3x10 @ 55kg</span> or{" "}
+          <span className="text-fg">82,5 kg 8/8/7</span> are understood. You’ll
+          review everything before anything is saved.
+        </p>
+        <textarea
+          value={text}
+          onChange={(event) => setText(event.target.value)}
+          placeholder={"12.03.2023\nPush\nBench Press\n80x8 80x8 77,5x6\n…"}
+          rows={12}
+          className="w-full resize-y rounded-card border border-border bg-surface px-4 py-3 font-mono text-sm outline-none placeholder:text-fg-subtle focus:border-accent"
+        />
+        {error && (
+          <p className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">
+            {error}
+          </p>
+        )}
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            disabled={busy || text.trim().length === 0}
+            onClick={() => void prepare()}
+            className="inline-flex h-10 items-center gap-2 rounded-field bg-accent px-5 text-sm font-medium text-white hover:bg-accent-hover disabled:opacity-50"
+          >
+            {busy ? (
+              <Loader2 className="size-4 animate-spin" />
+            ) : (
+              <FileUp className="size-4" />
+            )}
+            Preview import
+          </button>
+          <label className="cursor-pointer rounded-field border border-border px-4 py-2.5 text-sm font-medium text-fg-muted hover:bg-surface-2 hover:text-fg">
+            Open .txt file
+            <input
+              type="file"
+              accept=".txt,text/plain"
+              className="hidden"
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                if (!file) return;
+                void file.text().then(setText);
+              }}
+            />
+          </label>
+        </div>
+      </div>
+    );
+  }
+
+  if (step === "preview" && preview) {
+    const includedCount = preview.workouts.filter(
+      (w) => included[w.key] && effectiveDate(w) !== null,
+    ).length;
+    return (
+      <div className="space-y-4">
+        <Card className="flex flex-wrap items-center gap-x-5 gap-y-1 p-4 text-sm">
+          <span className="font-semibold">{plural(preview.totals.workouts, "workout")}</span>
+          <span className="text-success">{preview.totals.ready} ready</span>
+          <span className="text-warning">{preview.totals.needsReview} to review</span>
+          <span className="text-fg-muted">{preview.totals.duplicates} duplicates</span>
+          <span className="text-fg-subtle">{plural(preview.totals.sets, "set")}</span>
+          {preview.unmatchedLines.length > 0 && (
+            <span className="text-fg-subtle">
+              {preview.unmatchedLines.length} unreadable lines kept out
+            </span>
+          )}
+        </Card>
+
+        {error && (
+          <p className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">
+            {error}
+          </p>
+        )}
+
+        <div className="space-y-3">
+          {preview.workouts.map((workout) => {
+            const date = effectiveDate(workout);
+            const isIncluded = (included[workout.key] ?? false) && date !== null;
+            return (
+              <Card
+                key={workout.key}
+                className={cn("p-4", !isIncluded && "opacity-55")}
+              >
+                <div className="flex flex-wrap items-center gap-2">
+                  <input
+                    type="checkbox"
+                    aria-label="Include workout"
+                    checked={included[workout.key] ?? false}
+                    onChange={(event) =>
+                      setIncluded((current) => ({
+                        ...current,
+                        [workout.key]: event.target.checked,
+                      }))
+                    }
+                    className="size-4 accent-[var(--color-accent)]"
+                  />
+                  {date === null ? (
+                    <input
+                      type="date"
+                      aria-label="Workout date"
+                      onChange={(event) =>
+                        setDates((current) => ({
+                          ...current,
+                          [workout.key]: event.target.value,
+                        }))
+                      }
+                      className="rounded-md border border-warning/50 bg-bg px-2 py-1 text-sm"
+                    />
+                  ) : (
+                    <span className="text-sm font-semibold tabular-nums">{date}</span>
+                  )}
+                  <span className="text-sm text-fg-muted">
+                    {workout.name ?? "Workout"}
+                  </span>
+                  <span
+                    className={cn(
+                      "ml-auto rounded-full px-2.5 py-0.5 text-xs font-medium",
+                      STATUS_META[workout.status].className,
+                    )}
+                  >
+                    {STATUS_META[workout.status].label}
+                  </span>
+                </div>
+
+                {workout.issues.length > 0 && (
+                  <ul className="mt-2 space-y-0.5">
+                    {workout.issues.map((issue, index) => (
+                      <li
+                        key={index}
+                        className="flex items-start gap-1.5 text-xs text-warning"
+                      >
+                        <TriangleAlert className="mt-0.5 size-3 shrink-0" />
+                        {issue}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+
+                <div className="mt-3 space-y-2">
+                  {workout.exercises.map((exercise) => (
+                    <div
+                      key={exercise.key}
+                      className="grid gap-1 sm:grid-cols-[minmax(0,14rem)_1fr] sm:items-center sm:gap-3"
+                    >
+                      <select
+                        aria-label={`Match for ${exercise.rawName}`}
+                        value={resolutions[exercise.key] ?? "skip"}
+                        onChange={(event) =>
+                          setResolutions((current) => ({
+                            ...current,
+                            [exercise.key]: event.target.value,
+                          }))
+                        }
+                        className={cn(
+                          "w-full rounded-md border bg-bg px-2 py-1.5 text-sm",
+                          exercise.exerciseId
+                            ? "border-border"
+                            : "border-warning/50",
+                        )}
+                      >
+                        {exercise.suggestion && (
+                          <option value={`ex:${exercise.suggestion.id}`}>
+                            {exercise.suggestion.name} (suggested)
+                          </option>
+                        )}
+                        <option value="create">
+                          Create “{exercise.rawName}”
+                        </option>
+                        <option value="skip">Skip this exercise</option>
+                        <optgroup label="Library">
+                          {library.map((item) => (
+                            <option key={item.id} value={`ex:${item.id}`}>
+                              {item.name}
+                            </option>
+                          ))}
+                        </optgroup>
+                      </select>
+                      <p className="truncate text-xs text-fg-muted tabular-nums">
+                        <span className="text-fg-subtle">{exercise.rawName}: </span>
+                        {setsSummary(exercise.sets)}
+                        {exercise.sets.some((set) => set.lowConfidence) && (
+                          <span className="ml-1.5 text-warning" title="Ambiguous set notation — check values">
+                            ⚠ check
+                          </span>
+                        )}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              </Card>
+            );
+          })}
+        </div>
+
+        <div className="sticky bottom-20 flex items-center gap-2 rounded-card border border-border bg-surface-2/95 p-3 backdrop-blur-xl md:bottom-4">
+          <button
+            type="button"
+            disabled={busy || includedCount === 0}
+            onClick={() => void commit()}
+            className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-field bg-accent px-5 text-sm font-medium text-white hover:bg-accent-hover disabled:opacity-50"
+          >
+            {busy && <Loader2 className="size-4 animate-spin" />}
+            Import {plural(includedCount, "workout")}
+          </button>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => setStep("input")}
+            className="h-10 rounded-field bg-surface px-4 text-sm font-medium text-fg-muted hover:text-fg"
+          >
+            Back
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (step === "report" && report) {
+    return (
+      <Card className="p-6">
+        <p className="flex items-center gap-2 text-base font-semibold tracking-tight">
+          <CheckCircle2 className="size-5 text-success" />
+          Import complete
+        </p>
+        <p className="mt-2 text-sm text-fg-muted">
+          {plural(report.created, "workout")} imported
+          {report.skipped > 0 && `, ${report.skipped} skipped`}
+          {report.exercisesCreated > 0 &&
+            `, ${plural(report.exercisesCreated, "new exercise")} created`}
+          . Personal records were recalculated across your full history.
+        </p>
+        <div className="mt-5 flex gap-2">
+          <Link
+            href="/workouts"
+            className="rounded-field bg-accent px-4 py-2.5 text-sm font-medium text-white hover:bg-accent-hover"
+          >
+            View timeline
+          </Link>
+          <Link
+            href="/insights"
+            className="rounded-field bg-surface-2 px-4 py-2.5 text-sm font-medium text-fg hover:bg-border"
+          >
+            See insights
+          </Link>
+        </div>
+      </Card>
+    );
+  }
+
+  return null;
+}

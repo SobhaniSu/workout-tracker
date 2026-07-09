@@ -1,0 +1,323 @@
+// Apple Notes workout parser: a line-based state machine with an ordered
+// pattern library. Resilient by design — anything unparseable is isolated
+// (never dropped silently, never guessed into data).
+//
+// Assumptions (documented in ARCHITECTURE.md):
+// - Dates are day-first ("12.03.2023", "12/3/23", "12. März", "12 March 2024",
+//   ISO "2023-03-12"); optional weekday prefix; missing years are inferred
+//   from context and never land in the future.
+// - Decimal commas are plate fractions: "82,5" → 82.5; "8,8,7" is a reps list.
+// - "AxB" alone: A ≤ 6 reads as sets×reps (bodyweight); otherwise weight×reps
+//   (flagged low-confidence for weights under 25 kg).
+// - Lines starting with w/wu/warmup/aufwärmen parse as warm-up sets.
+import type {
+  ParsedExercise,
+  ParsedSet,
+  ParsedSetType,
+  ParseResult,
+  ParsedWorkout,
+} from "./types";
+
+const MONTHS: Record<string, number> = {
+  jan: 1, januar: 1, january: 1,
+  feb: 2, februar: 2, february: 2,
+  mar: 3, mrz: 3, märz: 3, maerz: 3, march: 3, mär: 3,
+  apr: 4, april: 4,
+  mai: 5, may: 5,
+  jun: 6, juni: 6, june: 6,
+  jul: 7, juli: 7, july: 7,
+  aug: 8, august: 8,
+  sep: 9, sept: 9, september: 9,
+  okt: 10, oct: 10, oktober: 10, october: 10,
+  nov: 11, november: 11,
+  dez: 12, dec: 12, dezember: 12, december: 12,
+};
+
+const WEEKDAY_PREFIX =
+  /^(?:mo|di|mi|do|fr|sa|so|mon|tue|wed|thu|fri|sat|sun|montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\.?,?\s+/i;
+
+function toIso(year: number, month: number, day: number): string | null {
+  if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+  const date = new Date(Date.UTC(year, month - 1, day));
+  if (date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) return null;
+  return date.toISOString().slice(0, 10);
+}
+
+function resolveYear(
+  year: number | null,
+  month: number,
+  day: number,
+  context: { now: Date; lastYear: number | null },
+): number {
+  if (year !== null) return year < 100 ? 2000 + year : year;
+  const candidate = context.lastYear ?? context.now.getFullYear();
+  const iso = toIso(candidate, month, day);
+  if (iso && iso > context.now.toISOString().slice(0, 10)) return candidate - 1;
+  return candidate;
+}
+
+/** Returns an ISO date if the whole line reads as a date, else null. */
+export function parseDateLine(
+  line: string,
+  context: { now: Date; lastYear: number | null },
+): string | null {
+  const text = line.trim().replace(WEEKDAY_PREFIX, "").trim();
+  if (!text) return null;
+
+  let match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
+  if (match) return toIso(+match[1], +match[2], +match[3]);
+
+  match = /^(\d{1,2})[./](\d{1,2})(?:[./](\d{2,4}))?\.?$/.exec(text);
+  if (match) {
+    const day = +match[1];
+    const month = +match[2];
+    const year = resolveYear(match[3] ? +match[3] : null, month, day, context);
+    return toIso(year, month, day);
+  }
+
+  match = /^(\d{1,2})\.?\s+([a-zä-ü]+)\.?\s*(\d{2,4})?$/i.exec(text);
+  if (match && MONTHS[match[2].toLowerCase()]) {
+    const day = +match[1];
+    const month = MONTHS[match[2].toLowerCase()];
+    const year = resolveYear(match[3] ? +match[3] : null, month, day, context);
+    return toIso(year, month, day);
+  }
+
+  match = /^([a-zä-ü]+)\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s*(\d{2,4})?$/i.exec(text);
+  if (match && MONTHS[match[1].toLowerCase()]) {
+    const day = +match[2];
+    const month = MONTHS[match[1].toLowerCase()];
+    const year = resolveYear(match[3] ? +match[3] : null, month, day, context);
+    return toIso(year, month, day);
+  }
+
+  return null;
+}
+
+// ── Set-line parsing ──────────────────────────────────────────────────
+
+/** "82,5" → "82.5" but "8,8,7" stays a list — plate fractions only. */
+function normalizeDecimals(text: string): string {
+  return text.replace(/(\d+),(\d{1,2})(?!\d)/g, (full, whole, fraction) =>
+    fraction === "5" || fraction === "25" || fraction === "75"
+      ? `${whole}.${fraction}`
+      : full,
+  );
+}
+
+function normalizeSetText(text: string): string {
+  return normalizeDecimals(
+    text
+      .toLowerCase()
+      .replace(/[×*]/g, "x")
+      .replace(/\(.*?\)/g, " ")
+      .replace(/\s+/g, " ")
+      .trim(),
+  );
+}
+
+const set = (
+  weightKg: number | null,
+  reps: number,
+  raw: string,
+  type: ParsedSetType,
+  lowConfidence = false,
+): ParsedSet => ({ type, weightKg, reps, raw, lowConfidence });
+
+function repsList(text: string): number[] | null {
+  if (!/^\d{1,3}(\s*[/,]\s*\d{1,3})+$/.test(text)) return null;
+  return text.split(/[/,]/).map((part) => parseInt(part.trim(), 10));
+}
+
+/** Parse one line into sets, or null when nothing set-like is found. */
+export function parseSetsLine(rawLine: string): ParsedSet[] | null {
+  let type: ParsedSetType = "WORKING";
+  let text = rawLine.trim();
+  const warmup = /^(?:w|wu|warmup|warm-up|aufwärmen|aufwaermen)[:\s]+/i.exec(text);
+  if (warmup) {
+    type = "WARMUP";
+    text = text.slice(warmup[0].length);
+  }
+  text = normalizeSetText(text);
+  if (!text || !/\d/.test(text)) return null;
+  const raw = rawLine.trim();
+
+  // A. "3x8 @ 80kg" / "3x8 mit 80"
+  let match = /^(\d{1,2})\s*x\s*(\d{1,3})\s*(?:@|mit|at)\s*(\d+(?:\.\d+)?)\s*(?:kg)?$/.exec(text);
+  if (match) {
+    const [, n, reps, weight] = match;
+    return Array.from({ length: +n }, () => set(+weight, +reps, raw, type));
+  }
+
+  // B. "80 kg 3x8" / "80kg: 3x8"
+  match = /^(\d+(?:\.\d+)?)\s*kg\s*[:,]?\s*(\d{1,2})\s*x\s*(\d{1,3})$/.exec(text);
+  if (match) {
+    const [, weight, n, reps] = match;
+    return Array.from({ length: +n }, () => set(+weight, +reps, raw, type));
+  }
+
+  // B2. "3x8 80kg" (kg marker required to disambiguate)
+  match = /^(\d{1,2})\s*x\s*(\d{1,3})\s+(\d+(?:\.\d+)?)\s*kg$/.exec(text);
+  if (match) {
+    const [, n, reps, weight] = match;
+    return Array.from({ length: +n }, () => set(+weight, +reps, raw, type));
+  }
+
+  // C. "80 kg 8/8/7" / "80kg: 8, 8, 7"
+  match = /^(\d+(?:\.\d+)?)\s*kg\s*[:,]?\s*(.+)$/.exec(text);
+  if (match) {
+    const reps = repsList(match[2].trim());
+    if (reps) return reps.map((r) => set(+match![1], r, raw, type));
+  }
+
+  // C2. "8/8/7 @ 80kg" / "8, 8, 7 mit 80 kg"
+  match = /^(.+?)\s*(?:@|mit|at)\s*(\d+(?:\.\d+)?)\s*(?:kg)?$/.exec(text);
+  if (match) {
+    const reps = repsList(match[1].trim());
+    if (reps) return reps.map((r) => set(+match![2], r, raw, type));
+  }
+
+  // D. pair sequence: "80x8 80x8 77.5x6" (weight-first pairs)
+  if (/^(?:\d+(?:\.\d+)?\s*x\s*\d{1,3}[\s,]*)+$/.test(text)) {
+    const pairs = [...text.matchAll(/(\d+(?:\.\d+)?)\s*x\s*(\d{1,3})/g)];
+    if (pairs.length > 1) {
+      return pairs.map(([, weight, reps]) => set(+weight, +reps, raw, type));
+    }
+    // E. a single "AxB"
+    const [, a, b] = pairs[0];
+    if (!a.includes(".") && +a <= 6) {
+      // sets × reps, bodyweight
+      return Array.from({ length: +a }, () =>
+        set(null, +b, raw, type, +b <= 6),
+      );
+    }
+    return [set(+a, +b, raw, type, +a < 25)];
+  }
+
+  // F. bare reps list: "12/10/8" → bodyweight sets
+  const bare = repsList(text);
+  if (bare) return bare.map((r) => set(null, r, raw, type));
+
+  return null;
+}
+
+// ── Document walking ──────────────────────────────────────────────────
+
+function looksLikeExerciseName(text: string): boolean {
+  return !/\d/.test(text) && /[a-zä-üß]{2,}/i.test(text);
+}
+
+/** Does this line carry parseable sets, alone or inline after a name? */
+function carriesSets(text: string): boolean {
+  if (parseSetsLine(text)) return true;
+  const inline = INLINE_EXERCISE.exec(text);
+  return inline !== null && parseSetsLine(inline[2]) !== null;
+}
+
+const INLINE_EXERCISE =
+  /^([a-zä-üß][a-zä-üß\s\-.()äöüß]*?)\s*[:\-]?\s+(\d.*)$/i;
+
+export function parseNotesText(
+  text: string,
+  options?: { now?: Date },
+): ParseResult {
+  const now = options?.now ?? new Date();
+  const workouts: ParsedWorkout[] = [];
+  const unmatchedLines: ParseResult["unmatchedLines"] = [];
+  let current: ParsedWorkout | null = null;
+  let currentExercise: ParsedExercise | null = null;
+  let lastYear: number | null = null;
+
+  const contentLines = text
+    .split(/\r?\n/)
+    .map((raw, index) => ({ text: raw.trim(), lineNumber: index + 1 }))
+    .filter((line) => line.text.length > 0);
+
+  for (let i = 0; i < contentLines.length; i++) {
+    const { text: line, lineNumber } = contentLines[i];
+
+    const date = parseDateLine(line, { now, lastYear });
+    if (date !== null) {
+      lastYear = +date.slice(0, 4);
+      current = { date, rawDate: line, name: null, exercises: [], issues: [] };
+      currentExercise = null;
+      workouts.push(current);
+      continue;
+    }
+
+    if (!current) {
+      unmatchedLines.push({ lineNumber, text: line });
+      continue;
+    }
+
+    const sets = parseSetsLine(line);
+    if (sets) {
+      if (!currentExercise) {
+        current.issues.push(`Sets before any exercise name: “${line}”`);
+        unmatchedLines.push({ lineNumber, text: line });
+        continue;
+      }
+      currentExercise.sets.push(...sets);
+      continue;
+    }
+
+    // "Bench 80x8 80x8" — name and sets on one line.
+    const inline = INLINE_EXERCISE.exec(line);
+    if (inline) {
+      const inlineSets = parseSetsLine(inline[2]);
+      if (inlineSets) {
+        currentExercise = {
+          rawName: inline[1].replace(/[:\-]\s*$/, "").trim(),
+          sets: inlineSets,
+          issues: [],
+        };
+        current.exercises.push(currentExercise);
+        continue;
+      }
+    }
+
+    if (looksLikeExerciseName(line)) {
+      const name = line.replace(/:$/, "").trim();
+      // A short first line after the date is the workout title — but only
+      // when the NEXT line doesn't carry sets (one-token lookahead:
+      // "Push / Bench Press / 80x8" → title; "Klimmzüge / 3x8" → exercise).
+      const next = contentLines[i + 1];
+      const nextCarriesSets = next !== undefined && carriesSets(next.text);
+      if (
+        current.name === null &&
+        current.exercises.length === 0 &&
+        name.length <= 24 &&
+        name.split(/\s+/).length <= 3 &&
+        !nextCarriesSets
+      ) {
+        current.name = name;
+        continue;
+      }
+      currentExercise = { rawName: name, sets: [], issues: [] };
+      current.exercises.push(currentExercise);
+      continue;
+    }
+
+    // Digits that didn't parse as sets: isolate, never guess.
+    if (currentExercise) {
+      currentExercise.issues.push(`Couldn’t read “${line}”`);
+    } else {
+      current.issues.push(`Couldn’t read “${line}”`);
+    }
+    unmatchedLines.push({ lineNumber, text: line });
+  }
+
+  // A "title" with no exercises after it was probably an exercise with
+  // unparsed sets — keep it visible either way via issues.
+  for (const workout of workouts) {
+    workout.exercises = workout.exercises.filter((exercise) => {
+      if (exercise.sets.length === 0) {
+        workout.issues.push(`No sets found for “${exercise.rawName}”`);
+        return false;
+      }
+      return true;
+    });
+  }
+
+  return { workouts, unmatchedLines };
+}

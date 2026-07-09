@@ -1,0 +1,335 @@
+# Architecture
+
+Personal workout tracking app. Single user today, structured so cloud sync /
+multi-user later is additive, not a rewrite.
+
+## Stack
+
+- **Next.js** (App Router, Server Components + Server Actions), TypeScript
+- **Tailwind CSS v4** (CSS-first config, design tokens in `globals.css`)
+- **Prisma 6 + SQLite** in development, PostgreSQL-ready (see below)
+- **Recharts** (charts), **Motion** (animations), **Lucide** (icons)
+- **Vitest** (unit tests), **Zod** (validation)
+
+## Layers
+
+```
+Route / Server Component        renders; owns no logic
+        ↓
+Server Action (src/server/actions)   thin: Zod-validate input → call service
+        ↓
+Service (src/server/services)        all business logic; pure TS, unit-tested
+        ↓
+Prisma (src/lib/prisma.ts)           data access
+```
+
+Rule of thumb: **`app/` renders, `server/` thinks, `lib/` calculates,
+`components/` displays.** A future REST API or native app calls the same
+services — nothing is trapped inside React.
+
+## Data model decisions
+
+- **Enums everywhere values are fixed** (`MuscleGroup`, `SetType`,
+  `EquipmentType`, …). On SQLite, Prisma stores enums as `TEXT` and enforces
+  them in the generated client (full type-safety and autocomplete). On
+  PostgreSQL they become native `ENUM` types — no schema change needed.
+- **`WorkoutSet` is the atomic unit.** One row per set with a `SetType`
+  (warm-up / working / drop set). Volume analytics, PR detection, and
+  progression charts all derive from set rows. Supersets = shared
+  `supersetGroup` integer on `WorkoutExercise`.
+- **`ExerciseAlias`** maps alternative names ("Flat Bench Press") to one
+  canonical exercise. Powers search and the Apple Notes importer. `alias` is
+  globally unique so lookups are deterministic.
+- **Soft deletes (`deletedAt`)** on user-authored aggregates worth recovering:
+  `Workout`, `Template`, `Exercise` (doubles as "archive"), `ProgressPhoto`
+  (irreplaceable). Everything else hard-deletes: child rows (sets, aliases,
+  muscle mappings) live and die with their parent via cascade; `BodyMetric`
+  deletion is almost always a typo correction; `PersonalRecord` is recomputed.
+  **Every service query on soft-deletable models must filter
+  `deletedAt: null`.** Note: `Exercise.name` stays `@unique` including
+  archived rows — creating a name that collides with an archived exercise
+  should offer "restore" instead (good importer behavior).
+- **Goals** are one table with typed columns, not JSON. `GoalType` selects the
+  tracking source (exercise PRs, body metrics, or manual milestone);
+  `startValue` is snapshotted at creation so progress % works for both
+  directions ("lose 8 kg" needs a baseline). Progress is always **derived at
+  read time**; only the completion event (`status`, `completedAt`) persists.
+- **Derived data is never stored.** Streaks, volumes, trends, and AI insights
+  are computed in services on demand. Two deliberate exceptions:
+  `PersonalRecord` (a historical fact worth preserving and celebrating) and
+  goal completion events.
+
+## Post-save pipeline
+
+Saving a workout triggers a service-level pipeline (not DB triggers — keep
+logic in one debuggable place):
+
+```
+saveWorkout() → recompute PRs for affected exercises → check goal completion
+```
+
+## Future: summary / materialized analytics tables
+
+**Not implemented — measured need only.** At personal scale, live aggregate
+queries are milliseconds. If analytics ever get slow:
+
+1. Add summary models (e.g. `ExerciseDailySummary`, `UserDailySummary`) to the
+   schema.
+2. Populate them in the same post-save pipeline that recomputes PRs
+   (write-path projection — no cron, no drift).
+3. Analytics services switch data source behind the same function signatures;
+   pages and charts don't change.
+
+## Migrating to PostgreSQL
+
+1. Change `datasource db` provider to `"postgresql"` and set `DATABASE_URL`.
+2. Delete `prisma/migrations/` and run `prisma migrate dev --name init`
+   (migration history is provider-specific; the schema itself is portable).
+3. Enums become native `ENUM` types automatically. Export/import data (JSON
+   export exists for this).
+
+## Known environment constraints
+
+- **Node 20.10** on the dev machine → pinned **Prisma 6** (Prisma 7 requires
+  Node ≥ 20.19) and **Vitest 3** (Vitest 4 needs `util.styleText`, Node ≥ 20.12).
+  Upgrade path: update Node to ≥ 22 LTS, then
+  `npm i -D prisma@latest vitest@latest && npm i @prisma/client@latest` and
+  follow the Prisma 7 migration guide (new client generator + driver adapters).
+- Next.js 16 without Cache Components: DB-backed pages declare
+  `export const dynamic = "force-dynamic"` so they are never prerendered with
+  stale build-time data.
+
+## Active workout: client architecture
+
+The logging screen (`components/workout/`) is one client island:
+
+- `workout-reducer.ts` — pure optimistic state. Every tap updates the UI
+  immediately; the reducer also owns auto-advance, rest-timer state, and the
+  `touchedSetIds` set that guards value propagation.
+- `use-mutation-queue.ts` — persistence. One server action in flight at a
+  time, in tap order (no races); same-key tasks coalesce (stepper spam →
+  one write); optimistic temp ids resolve to real ids at execution time;
+  failures halt the queue in an explicit error state with retry; `drain()`
+  guarantees everything is persisted before finishing.
+- Server actions never `revalidatePath`: all data pages are `force-dynamic`,
+  and revalidating re-renders `/workouts/active` mid-action, firing its
+  redirect before the client can show the finish summary.
+- After a server action, navigate with `router.push()` alone — never chain
+  `router.refresh()`. The refresh races the in-flight push and can swallow
+  the navigation entirely; dynamic pages refetch on every visit anyway
+  (`staleTimes.dynamic` is 0).
+
+## Analytics architecture
+
+One spine: the per-exercise **session series** (completed sets grouped per
+workout). Everything derives from it through pure, tested modules in
+`lib/analytics/`:
+
+```
+services/analytics.ts        fetch only — sessions, records, 90-day window
+        ↓
+lib/analytics/
+  session-metrics.ts         per-session volume / top set / e1RM / reps
+  time-buckets.ts            range filter + session/week/month bucketing
+  exercise-stats.ts          lifetime statistics
+  progress.ts                windowed trend, plateau, inactivity, volume swings
+  recommendation.ts          double-progression rules (future AI wraps this)
+        ↓
+components/charts + exercise pages   render only
+```
+
+Key decisions:
+- **The full series ships to the client once**; range switching re-runs the
+  same lib functions in the browser — instant, no round-trips, one code path.
+- **Two curated charts**, not seven: Strength (top set + e1RM, one kg axis)
+  and an adaptive Volume chart (sessions → weeks → months by range, with a
+  volume/sets/reps metric switch). Chart series colors are CVD-validated
+  against the dark surface (`--color-chart-2`).
+- **Insights are windowed comparisons** (best of last 28 days vs the 28
+  before) — one explainable mechanism for improving/declining/plateau, plus
+  inactivity and volume-swing rules. Thresholds are exported constants.
+- **PR baselines**: the first record of each type is stored with
+  `isBaseline: true` and never celebrated or counted as "broken".
+- Dashboard insights come from **one 90-day query** processed in memory;
+  priority PR > improvement > neglect > balance > consistency, capped at 3.
+- The timeline renders a **union of event kinds** (workout today; body
+  metrics, photos, goals later) grouped by month — new kinds are new cases,
+  not a redesign.
+- `prisma/dev-data.ts` (`npm run db:sample` / `db:sample:remove`) generates
+  16 weeks of deterministic, tagged sample history for development.
+
+## Planning: recommendation-driven prefill
+
+Planned workouts are a two-stage pipeline, and the recommendation engine is
+the single source of truth for loads:
+
+```
+buildPlannedSets (structure: mirror last session)
+        ↓
+applyRecommendationToPlan (values: engine target on top-weight sets;
+                           back-offs and warm-ups untouched)
+```
+
+Applies to every entry point: adding an exercise, repeating a workout
+(structure from the source, values from the engine), and templates. The
+logger shows the target and the engine's reason on each exercise card; the
+finish summary shows next-session targets. Trade-off (documented): a deload
+target can land below existing back-off sets — back-offs deliberately keep
+their own values.
+
+## Templates
+
+Templates own **structure and rep scheme**; loads default to `Auto`
+(`targetWeightKg` null → engine-driven), so a template never freezes
+progression. Explicit weight targets override the engine. `archivedAt` hides
+a template from the start sheet without deleting it. Saving/updating a
+template from a workout copies structure + actual reps, weights stay Auto.
+
+## Import pipeline
+
+```
+lib/import/notes-parser.ts   text → ParsedWorkout[] (pure state machine)
+lib/import/matching.ts       raw names → exercise ids via names+aliases;
+                             fuzzy pass only ever *suggests*
+lib/import/validation.ts     plausibility checks + duplicate detection
+services/import.ts           prepareImport (preview) / commitImport (writes)
+```
+
+Parser assumptions (also in the parser header): day-first dates with German
+and English month names and optional weekday prefixes; missing years
+inferred, never future; decimal commas only for plate fractions ("82,5" is a
+weight, "8,8,7" a reps list); `AxB` is sets×reps when A ≤ 6 else
+weight×reps (low-confidence flagged in the gray zone); `w:`/`warmup`
+prefixes mark warm-ups; unreadable lines are isolated and reported, never
+guessed. Supported set shapes: `80x8 80x8`, `3x8 @ 80kg`, `80 kg 3x8`,
+`3x8 80kg`, `80 kg 8/8/7`, `8,8,7 mit 80`, `12/10/8`, inline
+`Bench 80x8 80x8`.
+
+Nothing is written at preview time. Commit takes an explicitly confirmed
+payload (per-exercise resolution: existing / create / skip; duplicates only
+with `force`), creates completed workouts tagged "Imported from Apple
+Notes", and replays PR history once at the end. The matching/validation
+stages are parser-agnostic — a future CSV importer only adds a new parser.
+
+## Interaction philosophy
+
+- **Prediction over entry.** Sessions materialize fully prefilled from
+  history; the dominant action is confirming, not typing. One tap logs a set.
+- **No keyboard unless asked.** Steppers (±2.5 kg / ±1 rep) cover the common
+  case; tapping a number opens direct entry.
+- **Nothing blocks, nothing is lost.** The rest timer is ambient; every
+  change persists immediately; reload/resume always works.
+- **Calm motion.** Springs with low bounce, sub-400 ms, honoring
+  `prefers-reduced-motion` via `MotionConfig` in `components/providers.tsx`.
+- **Destructive actions confirm in-app** (`ConfirmSheet`), never via
+  `window.confirm`.
+
+## Coding conventions
+
+- Components: server by default; `"use client"` only where state or browser
+  APIs demand it. Client pages receive serializable DTOs (`src/types/`),
+  never Prisma models — dates cross as ISO strings.
+- Shared logic lives in `lib/` as pure functions with unit tests
+  (`formulas`, `pr-engine`, `prefill-core`, `streak`, `dates`,
+  `exercise-search`); services in `server/services/` do I/O and delegate
+  decisions to `lib/`.
+- UI primitives in `components/ui/` (Button, Card, Badge, Sheet, Menu,
+  ConfirmSheet, EmptyState, Skeleton…); feature components compose them.
+  Radii: `rounded-card` (cards/sheets), `rounded-field` (controls),
+  `rounded-lg`/`rounded-xl` for rows and menus.
+- Soft-deletable models are always queried with `deletedAt: null`;
+  analytics/PRs additionally require `completedAt: { not: null }`.
+- Every mutation goes through a Zod-validated server action returning
+  `ActionResult<T>` — clients never parse thrown errors.
+
+## Export & backup
+
+`/api/export/json` — the complete archive: user, exercises (with muscles +
+aliases), workouts (all sets), templates, goals, body metrics. References use
+**names, not ids**, so the archive is human-readable and re-importable via
+the alias matcher. Derived data (PRs) is deliberately excluded — it replays
+from history. `meta` carries app version, format version, timestamp, unit
+system, counts, and an embedded **integrity report**. `/api/export/csv` —
+one row per completed set for spreadsheets.
+
+## Integrity tooling
+
+`npm run db:check` (service: `server/services/integrity.ts`, also shown on
+the Settings page and embedded in exports). Checks: stale active workouts,
+completed workouts without completed sets, planned sets inside completed
+workouts, implausible set values, exercise-name collisions after
+normalization, and — the strongest — a **full PR replay diff**: stored
+records must exactly equal what the engine derives from history. Fail-level
+issues exit non-zero.
+
+Import runs are grouped by `Workout.importBatchId` and reversible from the
+Import page (hard delete + PR replay); dev sample data uses the
+`"sample-data"` batch id.
+
+## Performance (measured 2026-07-09, 47 workouts / 707 sets, local SQLite)
+
+| Operation | Time |
+|---|---|
+| Dashboard insights (cold) | 19 ms |
+| Exercise analytics page data | 4 ms |
+| Timeline (full history) | 50 ms |
+| Rec-driven prefill per exercise | 2 ms |
+| Repeat workout (5 exercises) | 5 ms |
+| Import preview, 600-workout export (44 KB) | 78 ms |
+| Full JSON export incl. integrity audit | 38 ms |
+
+Scaling notes (documented, not pre-solved): the timeline loads all history —
+at ~1,000+ workouts move to month-windowed queries; `getInsightFeed`'s 90-day
+in-memory pass and the import commit's sequential creates are the next
+candidates. Nothing is worth optimizing at current or near-term scale.
+
+## Accessibility
+
+Reviewed: global `:focus-visible` ring; sheets are `role=dialog` with
+Escape, scroll lock, focus-in on open and focus-restore on close; segmented
+controls are radiogroups with arrow-key navigation and roving tabindex;
+icon-only buttons carry `aria-label`s; charts are `role=img` with
+descriptions and their data is duplicated in the session-history list; motion
+respects `prefers-reduced-motion`; touch targets ≥ 32 px on dense rows,
+40 px for primary logging controls; text contrast ≥ 4.5:1 for body text
+(muted `#9d9da9` on `#0a0a0c` ≈ 7.7:1, subtle `#6b6b78` ≈ 4.6:1). Known
+gaps: menus lack arrow-key navigation (Escape + click-outside only); no
+full focus trap inside sheets (focus can tab out); both acceptable for a
+single-user tool, noted for V2.
+
+## Known limitations
+
+- Single-user by construction (seeded owner); no auth.
+- `toEntryDTO` fetches last-session history per exercise (N+1); at ≤10
+  exercises per workout on local SQLite this is single-digit milliseconds —
+  revisit only if measured.
+- Reducer dispatches re-render the whole entry list; at realistic workout
+  sizes this is unmeasurable, so no memoization yet.
+- Long-press stepper repeat, custom numeric keypad, and superset
+  auto-advance are deliberate polish backlog.
+- Cardio sets are rep-based; structured duration/distance is a schema
+  extension noted above.
+
+## Roadmap
+
+1. ~~Exercise detail pages, analytics, insights~~ — shipped in Milestone 4.
+2. **Templates** — CRUD + save-workout-as-template (start-from-template
+   service path already exists).
+3. **Import** — Apple Notes parser with preview-before-commit (aliases and
+   the PR replay engine are already import-ready).
+4. **Global analytics page** — cross-exercise dashboards (muscle-group
+   volume, frequency heatmap) on the same lib/analytics spine.
+5. **Recommendation → logger integration** — prefill planned sets from
+   `recommendNextSession` instead of last session's raw values.
+6. **Export, body metrics, goals UI, deployment (Postgres).**
+
+## Future extensions (designed-for, not built)
+
+- **Structured cardio**: add `durationSec` / `distanceM` to `WorkoutSet`;
+  cardio exercises already exist in the library.
+- **Progress photo storage**: `ProgressPhoto.filePath` sits behind a storage
+  adapter — local disk now, S3-compatible later.
+- **Auth / multi-user**: every record already carries `userId`; add an auth
+  provider and scope queries.
+- **Apple Health, nutrition, wearables**: new models keyed by `userId` + new
+  services; nothing existing changes.

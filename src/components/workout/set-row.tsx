@@ -1,0 +1,250 @@
+"use client";
+
+// One set row. Three visual states: logged (solid, tappable to edit),
+// up-next (steppers visible, prominent check), planned (ghost values).
+// The common case — set done as planned — is exactly one tap.
+import { Check, Minus, Plus, Trash2 } from "lucide-react";
+import { motion } from "motion/react";
+import { useState } from "react";
+import { cn, formatWeight } from "@/lib/utils";
+import type { SetDTO } from "@/types/workout";
+import type { SetValuePatch } from "./workout-reducer";
+
+const RPE_OPTIONS = [7, 7.5, 8, 8.5, 9, 9.5, 10];
+
+export function Stepper({
+  value,
+  unit,
+  onChange,
+  step,
+  format,
+  ariaLabel,
+}: {
+  value: number;
+  unit?: string;
+  onChange: (next: number) => void;
+  step: number;
+  format: (value: number) => string;
+  ariaLabel: string;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState("");
+
+  function commitDraft() {
+    setEditing(false);
+    const parsed = Number(draft.replace(",", "."));
+    if (!Number.isNaN(parsed) && parsed >= 0) onChange(parsed);
+  }
+
+  return (
+    <span className="flex items-center justify-center gap-1 select-none">
+      <button
+        type="button"
+        aria-label={`Decrease ${ariaLabel}`}
+        onClick={() => onChange(Math.max(0, Math.round((value - step) * 100) / 100))}
+        className="flex size-8 shrink-0 items-center justify-center rounded-md border border-border text-fg-muted active:bg-surface-2"
+      >
+        <Minus className="size-3.5" />
+      </button>
+      {editing ? (
+        <input
+          autoFocus
+          inputMode="decimal"
+          defaultValue={value === 0 ? "" : String(value)}
+          onFocus={(event) => event.target.select()}
+          onChange={(event) => setDraft(event.target.value)}
+          onBlur={commitDraft}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") commitDraft();
+          }}
+          className="w-16 rounded-md border border-accent bg-bg px-1 py-0.5 text-center font-medium tabular-nums outline-none md:text-sm"
+        />
+      ) : (
+        <button
+          type="button"
+          aria-label={`Enter ${ariaLabel}`}
+          onClick={() => {
+            setDraft(String(value));
+            setEditing(true);
+          }}
+          className="min-w-11 rounded-md px-1 py-0.5 text-center text-[0.9375rem] font-medium tabular-nums"
+        >
+          {format(value)}
+          {unit && value !== 0 && (
+            <span className="ml-0.5 text-xs text-fg-subtle">{unit}</span>
+          )}
+        </button>
+      )}
+      <button
+        type="button"
+        aria-label={`Increase ${ariaLabel}`}
+        onClick={() => onChange(Math.round((value + step) * 100) / 100)}
+        className="flex size-8 shrink-0 items-center justify-center rounded-md border border-border text-fg-muted active:bg-surface-2"
+      >
+        <Plus className="size-3.5" />
+      </button>
+    </span>
+  );
+}
+
+export function SetRow({
+  set,
+  label,
+  isNext,
+  isEditing,
+  onValues,
+  onLog,
+  onToggleEdit,
+  onDelete,
+  onCycleType,
+}: {
+  set: SetDTO;
+  label: string;
+  isNext: boolean;
+  isEditing: boolean;
+  onValues: (values: SetValuePatch) => void;
+  onLog: () => void;
+  onToggleEdit: () => void;
+  onDelete: () => void;
+  onCycleType: () => void;
+}) {
+  const weightValue = set.weightKg ?? 0;
+  const showSteppers = (isNext && !set.completed) || isEditing;
+
+  const typeColor =
+    set.type === "WARMUP"
+      ? "text-warning"
+      : set.type === "DROPSET"
+        ? "text-accent"
+        : "text-fg-muted";
+
+  return (
+    <div>
+      <div
+        className={cn(
+          "grid grid-cols-[1.75rem_1fr_1fr_3.25rem] items-center gap-2 rounded-lg px-2 py-1.5",
+          isNext && !set.completed && "bg-surface-2/60",
+          !set.completed && !isNext && "opacity-60",
+          set.type === "WARMUP" && set.completed && "opacity-50",
+        )}
+      >
+        <button
+          type="button"
+          aria-label="Change set type"
+          onClick={onCycleType}
+          disabled={set.completed}
+          className={cn("text-xs font-semibold", typeColor)}
+        >
+          {label}
+        </button>
+
+        {showSteppers ? (
+          <Stepper
+            value={weightValue}
+            unit="kg"
+            step={2.5}
+            format={formatWeight}
+            ariaLabel="weight"
+            onChange={(next) => onValues({ weightKg: next === 0 ? null : next })}
+          />
+        ) : (
+          <button
+            type="button"
+            onClick={onToggleEdit}
+            className="text-center text-[0.9375rem] font-medium tabular-nums"
+          >
+            {formatWeight(set.weightKg)}
+            <span className="ml-0.5 text-xs text-fg-subtle">
+              {set.weightKg ? "kg" : ""}
+            </span>
+          </button>
+        )}
+
+        {showSteppers ? (
+          <Stepper
+            value={set.reps}
+            step={1}
+            format={String}
+            ariaLabel="reps"
+            onChange={(next) => onValues({ reps: Math.round(next) })}
+          />
+        ) : (
+          <button
+            type="button"
+            onClick={onToggleEdit}
+            className="text-center text-[0.9375rem] font-medium tabular-nums"
+          >
+            {set.reps}
+            {set.rpe !== null && (
+              <span className="ml-1 text-xs text-fg-subtle">@{set.rpe}</span>
+            )}
+          </button>
+        )}
+
+        {set.completed ? (
+          <motion.button
+            type="button"
+            aria-label="Edit logged set"
+            onClick={onToggleEdit}
+            initial={{ scale: 0.8 }}
+            animate={{ scale: 1 }}
+            transition={{ type: "spring", bounce: 0.5, duration: 0.35 }}
+            className="flex h-10 items-center justify-center rounded-lg bg-success-soft text-success"
+          >
+            <Check className="size-4.5" />
+          </motion.button>
+        ) : (
+          <motion.button
+            type="button"
+            aria-label="Log set"
+            onClick={onLog}
+            whileTap={{ scale: 0.88 }}
+            className={cn(
+              "flex h-10 items-center justify-center rounded-lg border",
+              isNext
+                ? "border-accent/60 bg-accent-soft text-accent"
+                : "border-border text-fg-subtle",
+            )}
+          >
+            <Check className="size-4.5" />
+          </motion.button>
+        )}
+      </div>
+
+      {isEditing && (
+        <div className="mx-2 mb-1 flex items-center justify-between gap-2 rounded-lg bg-surface-2/60 px-2.5 py-2">
+          {set.completed ? (
+            <div className="flex items-center gap-1">
+              <span className="mr-1 text-xs text-fg-subtle">RPE</span>
+              {RPE_OPTIONS.map((rpe) => (
+                <button
+                  key={rpe}
+                  type="button"
+                  onClick={() => onValues({ rpe: set.rpe === rpe ? null : rpe })}
+                  className={cn(
+                    "rounded-md px-1.5 py-1 text-xs font-medium tabular-nums",
+                    set.rpe === rpe
+                      ? "bg-accent-soft text-accent"
+                      : "text-fg-muted hover:bg-surface-2",
+                  )}
+                >
+                  {rpe}
+                </button>
+              ))}
+            </div>
+          ) : (
+            <span className="text-xs text-fg-subtle">Planned set</span>
+          )}
+          <button
+            type="button"
+            aria-label="Delete set"
+            onClick={onDelete}
+            className="flex size-8 items-center justify-center rounded-md text-danger/80 hover:bg-danger-soft hover:text-danger"
+          >
+            <Trash2 className="size-3.5" />
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}

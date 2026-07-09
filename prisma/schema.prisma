@@ -1,0 +1,350 @@
+// Workout Tracker — data model
+//
+// Conventions:
+// - All weights stored in kilograms, all lengths in centimeters. Display units
+//   are a presentation concern (User.weightUnit).
+// - Soft deletes (deletedAt) exist only on user-authored aggregates worth
+//   recovering: Workout, Template, Exercise, ProgressPhoto. Child rows
+//   (sets, aliases, muscle mappings) live and die with their parent.
+// - Derived data (streaks, volumes, insights) is computed in the service
+//   layer, never stored. PersonalRecord is the one deliberate exception:
+//   it is a historical fact worth preserving and celebrating.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite" // → "postgresql" at deployment (see ARCHITECTURE.md)
+  url      = env("DATABASE_URL")
+}
+
+// ── Enums ─────────────────────────────────────────────────────────────
+
+enum ExerciseCategory {
+  STRENGTH
+  CARDIO
+  MOBILITY
+}
+
+enum EquipmentType {
+  BARBELL
+  DUMBBELL
+  MACHINE
+  CABLE
+  BODYWEIGHT
+  KETTLEBELL
+  BAND
+  OTHER
+}
+
+enum MuscleGroup {
+  CHEST
+  UPPER_CHEST
+  LATS
+  TRAPS
+  FRONT_DELTS
+  SIDE_DELTS
+  REAR_DELTS
+  BICEPS
+  TRICEPS
+  FOREARMS
+  ABS
+  OBLIQUES
+  LOWER_BACK
+  GLUTES
+  QUADS
+  HAMSTRINGS
+  ADDUCTORS
+  CALVES
+}
+
+enum MuscleRole {
+  PRIMARY
+  SECONDARY
+}
+
+enum SetType {
+  WARMUP
+  WORKING
+  DROPSET
+}
+
+enum PersonalRecordType {
+  MAX_WEIGHT
+  MAX_E1RM
+  MAX_REPS
+  MAX_SESSION_VOLUME
+}
+
+enum GoalType {
+  EXERCISE_WEIGHT // hit a target weight for any single rep count (e.g. Bench 100 kg)
+  EXERCISE_E1RM // hit a target estimated 1RM
+  EXERCISE_REPS // hit a target rep count in one set (e.g. 10 pull-ups)
+  BODY_METRIC // reach a target on a body measurement (gain/lose weight, waist size…)
+  MILESTONE // manually completed goals (e.g. "Complete a marathon")
+}
+
+enum GoalDirection {
+  INCREASE
+  DECREASE
+}
+
+enum GoalStatus {
+  ACTIVE
+  COMPLETED
+  ARCHIVED
+}
+
+enum BodyMetricField {
+  WEIGHT_KG
+  WAIST_CM
+  CHEST_CM
+  ARM_CM
+  THIGH_CM
+  BODY_FAT_PCT
+}
+
+enum WeightUnit {
+  KG
+  LB
+}
+
+// ── Identity ──────────────────────────────────────────────────────────
+
+model User {
+  id         String     @id @default(cuid())
+  name       String
+  weightUnit WeightUnit @default(KG)
+  createdAt  DateTime   @default(now())
+
+  workouts        Workout[]
+  templates       Template[]
+  goals           Goal[]
+  bodyMetrics     BodyMetric[]
+  progressPhotos  ProgressPhoto[]
+  personalRecords PersonalRecord[]
+}
+
+// ── Exercise library ──────────────────────────────────────────────────
+
+model Exercise {
+  id           String           @id @default(cuid())
+  name         String           @unique
+  category     ExerciseCategory
+  equipment    EquipmentType?
+  instructions String?
+  imageUrl     String?
+  notes        String?
+  isCustom     Boolean          @default(false) // false = seeded built-in
+  deletedAt    DateTime? // soft delete: archived from pickers, history intact
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+
+  muscles         ExerciseMuscle[]
+  aliases         ExerciseAlias[]
+  workoutEntries  WorkoutExercise[]
+  templateEntries TemplateExercise[]
+  personalRecords PersonalRecord[]
+  goals           Goal[]
+}
+
+model ExerciseMuscle {
+  id         String      @id @default(cuid())
+  exerciseId String
+  muscle     MuscleGroup
+  role       MuscleRole  @default(PRIMARY)
+
+  exercise Exercise @relation(fields: [exerciseId], references: [id], onDelete: Cascade)
+
+  @@unique([exerciseId, muscle])
+  @@index([muscle])
+}
+
+// Alternative names resolving to the same exercise. Powers search and the
+// Apple Notes importer ("Flat Bench Press" → Barbell Bench Press).
+model ExerciseAlias {
+  id         String @id @default(cuid())
+  exerciseId String
+  alias      String @unique
+
+  exercise Exercise @relation(fields: [exerciseId], references: [id], onDelete: Cascade)
+
+  @@index([exerciseId])
+}
+
+// ── Logging ───────────────────────────────────────────────────────────
+
+model Workout {
+  id          String    @id @default(cuid())
+  userId      String
+  date        DateTime // start time of the session
+  name        String
+  notes       String?
+  durationMin Int?
+  completedAt DateTime? // null = in progress; with deletedAt this encodes all states (active / completed / discarded / deleted)
+  deletedAt   DateTime? // soft delete: recoverable from a trash view
+  // Groups workouts created by one import run for transparent, reversible
+  // migrations ("sample-data" marks dev seeds). Null for hand-logged workouts.
+  importBatchId String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  user      User              @relation(fields: [userId], references: [id])
+  exercises WorkoutExercise[]
+  records   PersonalRecord[]
+
+  @@index([userId, date])
+  @@index([userId, deletedAt])
+  @@index([userId, completedAt])
+  @@index([userId, importBatchId])
+}
+
+model WorkoutExercise {
+  id            String  @id @default(cuid())
+  workoutId     String
+  exerciseId    String
+  order         Int
+  supersetGroup Int? // entries sharing a number form one superset
+  notes         String?
+
+  workout  Workout      @relation(fields: [workoutId], references: [id], onDelete: Cascade)
+  exercise Exercise     @relation(fields: [exerciseId], references: [id])
+  sets     WorkoutSet[]
+
+  @@index([exerciseId])
+}
+
+model WorkoutSet {
+  id                String    @id @default(cuid())
+  workoutExerciseId String
+  order             Int
+  type              SetType   @default(WORKING)
+  reps              Int
+  weightKg          Float? // null = bodyweight
+  rpe               Float? // 6.0–10.0, halves allowed
+  restSec           Int?
+  notes             String?
+  completedAt       DateTime? // null = planned (prefilled); planned sets are deleted when the workout finishes
+
+  workoutExercise WorkoutExercise  @relation(fields: [workoutExerciseId], references: [id], onDelete: Cascade)
+  records         PersonalRecord[]
+}
+
+// ── Templates ─────────────────────────────────────────────────────────
+
+model Template {
+  id         String    @id @default(cuid())
+  userId     String
+  name       String // "Push", "Pull", "Legs", …
+  notes      String?
+  archivedAt DateTime? // archived: hidden from the start sheet, kept for reference
+  deletedAt  DateTime?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  user      User               @relation(fields: [userId], references: [id])
+  exercises TemplateExercise[]
+
+  @@index([userId, deletedAt])
+}
+
+model TemplateExercise {
+  id            String  @id @default(cuid())
+  templateId    String
+  exerciseId    String
+  order         Int
+  supersetGroup Int?
+  notes         String?
+
+  template Template      @relation(fields: [templateId], references: [id], onDelete: Cascade)
+  exercise Exercise      @relation(fields: [exerciseId], references: [id])
+  sets     TemplateSet[]
+}
+
+model TemplateSet {
+  id                 String  @id @default(cuid())
+  templateExerciseId String
+  order              Int
+  type               SetType @default(WORKING)
+  targetReps         Int?
+  targetWeightKg     Float? // usually null — the recommendation engine fills it in
+
+  templateExercise TemplateExercise @relation(fields: [templateExerciseId], references: [id], onDelete: Cascade)
+}
+
+// ── Records, goals & body ─────────────────────────────────────────────
+
+model PersonalRecord {
+  id         String             @id @default(cuid())
+  userId     String
+  exerciseId String
+  type       PersonalRecordType
+  value      Float
+  reps       Int? // context, e.g. the "×3" in "100 kg × 3"
+  date       DateTime
+  isBaseline Boolean            @default(false) // first-ever record of its type: stored, never celebrated
+  workoutId  String?
+  setId      String?
+
+  user     User        @relation(fields: [userId], references: [id])
+  exercise Exercise    @relation(fields: [exerciseId], references: [id], onDelete: Cascade)
+  workout  Workout?    @relation(fields: [workoutId], references: [id], onDelete: SetNull)
+  set      WorkoutSet? @relation(fields: [setId], references: [id], onDelete: SetNull)
+
+  @@index([exerciseId, type, date])
+}
+
+// One flexible goal model. Typed columns (not JSON) keep goals queryable and
+// portable. Progress is always derived at read time from PRs / body metrics;
+// only the completion event is persisted.
+model Goal {
+  id              String           @id @default(cuid())
+  userId          String
+  title           String // display name, e.g. "Bench Press 100 kg"
+  type            GoalType
+  exerciseId      String? // EXERCISE_* goals
+  bodyMetricField BodyMetricField? // BODY_METRIC goals
+  targetValue     Float? // null for MILESTONE
+  startValue      Float? // snapshot at creation → progress % baseline
+  direction       GoalDirection    @default(INCREASE)
+  deadline        DateTime?
+  status          GoalStatus       @default(ACTIVE)
+  completedAt     DateTime?
+  notes           String?
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+
+  user     User      @relation(fields: [userId], references: [id])
+  exercise Exercise? @relation(fields: [exerciseId], references: [id], onDelete: Cascade)
+
+  @@index([userId, status])
+}
+
+model BodyMetric {
+  id         String   @id @default(cuid())
+  userId     String
+  date       DateTime
+  weightKg   Float?
+  waistCm    Float?
+  chestCm    Float?
+  armCm      Float?
+  thighCm    Float?
+  bodyFatPct Float?
+  notes      String?
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@index([userId, date])
+}
+
+model ProgressPhoto {
+  id        String    @id @default(cuid())
+  userId    String
+  date      DateTime
+  filePath  String // behind a storage adapter: local disk now, S3-compatible later
+  notes     String?
+  deletedAt DateTime? // photos are irreplaceable — soft delete, purge file later
+
+  user User @relation(fields: [userId], references: [id])
+}
