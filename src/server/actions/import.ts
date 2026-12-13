@@ -1,6 +1,7 @@
 "use server";
 
 import { z } from "zod";
+import { IMPORT_LIMITS } from "@/lib/import/limits";
 import {
   commitImport,
   prepareImport,
@@ -46,8 +47,8 @@ const commitSchema = z.object({
                 .array(
                   z.object({
                     type: z.enum(["WORKING", "WARMUP"]),
-                    weightKg: z.number().min(0).max(1000).nullable(),
-                    reps: z.number().int().min(1).max(200),
+                    weightKg: z.number().min(0).max(IMPORT_LIMITS.maxWeightKg).nullable(),
+                    reps: z.number().int().min(IMPORT_LIMITS.minReps).max(IMPORT_LIMITS.maxReps),
                   }),
                 )
                 .max(100),
@@ -74,9 +75,33 @@ export async function commitImportAction(input: {
   learnAliases?: { alias: string; exerciseId: string }[];
 }) {
   return run(async () => {
-    const parsed = commitSchema.parse(input);
+    const result = commitSchema.safeParse(input);
+    if (!result.success) throw new Error(describeCommitIssue(input, result.error));
+    const parsed = result.data;
     return commitImport(parsed.workouts as CommitWorkout[], parsed.learnAliases);
   });
+}
+
+/** A readable "where and what" for the first invalid value; nothing is saved. */
+function describeCommitIssue(
+  input: { workouts: CommitWorkout[] },
+  error: z.ZodError,
+): string {
+  const issue = error.issues[0];
+  const [section, w, , e, , s, field] = issue?.path ?? [];
+  if (section === "workouts" && typeof w === "number") {
+    const workout = input.workouts[w];
+    const where = [
+      workout?.date ? `workout ${workout.date}` : `workout ${w + 1}`,
+      typeof e === "number" ? `exercise ${e + 1}` : null,
+      typeof s === "number" ? `set ${s + 1}` : null,
+      typeof field === "string" ? field : null,
+    ]
+      .filter(Boolean)
+      .join(", ");
+    return `Nothing was imported: ${where}: ${issue.message}.`;
+  }
+  return `Nothing was imported: ${issue?.message ?? "invalid import data"}.`;
 }
 
 export async function undoImportBatchAction(input: { batchId: string }) {

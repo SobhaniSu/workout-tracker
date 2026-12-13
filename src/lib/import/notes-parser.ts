@@ -13,6 +13,7 @@
 //   digit run is joined per-set reps ("100 kg 101010" = 10, 10, 10); see
 //   splitJoinedReps for how ambiguous runs are resolved and flagged.
 // - Lines starting with w/wu/warmup/aufwärmen parse as warm-up sets.
+import { IMPORT_LIMITS } from "./limits";
 import type {
   ParsedExercise,
   ParsedSet,
@@ -163,22 +164,17 @@ const MAX_JOINED_REPS = 30;
 /** Upper bound for a single set written as its own number ("100 kg 12"). */
 const MAX_SINGLE_SET_REPS = 60;
 
-/**
- * Notes shorthand: per-set reps written without separators, e.g. "101010"
- * for three sets of 10 or "8765" for a descending pyramid. Every way of
- * cutting the digits into 1–2 digit sets (no zeros, no leading zeros,
- * ≤ 30 reps) is considered. A unique cut is certain. Otherwise uniform cuts
- * (every set written with the same number of digits) win, then cuts whose
- * sets all sit in a typical 3–20 range, and the result is flagged ambiguous.
- */
-export function splitJoinedReps(
-  digits: string,
-): { reps: number[]; ambiguous: boolean } | null {
-  if (!/^\d{2,12}$/.test(digits)) return null;
+/** Most sets one "count × reps" group may expand to ("3x8" → 3 sets). */
+const MAX_GROUP_SETS = 10;
+
+type RepsReading = { reps: number[]; lowConfidence: boolean };
+
+/** Every way to cut a digit run into 1–2 digit sets (1–30 reps, no leading zeros). */
+function joinedCuts(digits: string): number[][] {
   const cuts: number[][] = [];
   const walk = (index: number, acc: number[]) => {
     if (index === digits.length) {
-      if (acc.length >= 2) cuts.push([...acc]);
+      cuts.push([...acc]);
       return;
     }
     for (const length of [1, 2]) {
@@ -192,35 +188,87 @@ export function splitJoinedReps(
     }
   };
   walk(0, []);
+  return cuts;
+}
+
+/**
+ * Notes shorthand: per-set reps written without separators, e.g. "101010"
+ * for three sets of 10 or "8765" for a descending pyramid. Every way of
+ * cutting the digits into 1–2 digit sets (no zeros, no leading zeros,
+ * ≤ 30 reps) is considered; with a known set count ("3x655") only cuts
+ * into exactly that many sets qualify. A unique cut is certain. Otherwise
+ * uniform cuts (every set written with the same number of digits) win,
+ * then cuts whose sets all sit in a typical 3–20 range, and the result is
+ * flagged ambiguous.
+ */
+export function splitJoinedReps(
+  digits: string,
+  count?: number,
+): { reps: number[]; ambiguous: boolean } | null {
+  if (!/^\d{2,12}$/.test(digits)) return null;
+  const cuts = joinedCuts(digits).filter((cut) =>
+    count === undefined ? cut.length >= 2 : cut.length === count,
+  );
   if (cuts.length === 0) return null;
-  if (cuts.length === 1) return { reps: cuts[0], ambiguous: false };
+  const typicalCut = (cut: number[]) => cut.every((v) => v >= 3 && v <= 20);
+  // A unique cut is certain only if it also looks like real sets: "3x1210"
+  // cuts uniquely into 1, 2, 10, which is more likely a typo.
+  if (cuts.length === 1) return { reps: cuts[0], ambiguous: !typicalCut(cuts[0]) };
   const width = (n: number) => String(n).length;
   const uniform = cuts.filter((cut) => cut.every((v) => width(v) === width(cut[0])));
   const pool = uniform.length > 0 ? uniform : cuts;
-  const typical = pool.filter((cut) => cut.every((v) => v >= 3 && v <= 20));
+  const typical = pool.filter(typicalCut);
   return { reps: (typical.length > 0 ? typical : pool)[0], ambiguous: true };
 }
 
-/** One trailing rep token: "12" is one set, "101010" is three. */
-function repsToken(
-  token: string,
-): { reps: number[]; lowConfidence: boolean } | null {
-  if (!/^\d+$/.test(token)) return null;
-  const value = Number(token);
-  if (
-    token.length <= 2 &&
-    !token.startsWith("0") &&
-    value >= 1 &&
-    value <= MAX_SINGLE_SET_REPS
-  ) {
-    return { reps: [value], lowConfidence: false };
+/**
+ * Reads one reps token, with the set count when the notation states one
+ * ("3x8", "3x6,33", "3x655") or without ("100 kg 12", "100 kg 101010"):
+ * - an average ("6,33") needs a count and is spread across the sets;
+ * - up to 60 is the rep count of every set;
+ * - a longer run is joined per-set reps ("655" = 6, 5, 5); with a count it
+ *   must cut into exactly that many sets;
+ * - otherwise a value up to the import limit is taken literally but
+ *   flagged, and anything beyond it leaves the line unread.
+ */
+function readReps(token: string, count: number | null): RepsReading | null {
+  if (/[.,]/.test(token)) {
+    if (count === null) return null;
+    const average = Number(token.replace(",", "."));
+    if (!(average <= MAX_SINGLE_SET_REPS)) return null;
+    const reps = distributeReps(count, average);
+    return reps ? { reps, lowConfidence: false } : null;
   }
-  const split = splitJoinedReps(token);
-  return split ? { reps: split.reps, lowConfidence: split.ambiguous } : null;
+  if (!/^\d{1,12}$/.test(token)) return null;
+  const value = Number(token);
+  if (value < 1) return null;
+  const every = (reps: number) => Array.from({ length: count ?? 1 }, () => reps);
+  if (value <= MAX_SINGLE_SET_REPS) return { reps: every(value), lowConfidence: false };
+  if (count !== 1) {
+    const split = splitJoinedReps(token, count ?? undefined);
+    if (split) return { reps: split.reps, lowConfidence: split.ambiguous };
+  }
+  if (value <= IMPORT_LIMITS.maxReps) return { reps: every(value), lowConfidence: true };
+  return null;
 }
 
-/** Parse one line into sets, or null when nothing set-like is found. */
+const inLimits = (s: ParsedSet) =>
+  Number.isInteger(s.reps) &&
+  s.reps >= IMPORT_LIMITS.minReps &&
+  s.reps <= IMPORT_LIMITS.maxReps &&
+  (s.weightKg === null || (s.weightKg >= 0 && s.weightKg <= IMPORT_LIMITS.maxWeightKg));
+
+/**
+ * Parse one line into sets, or null when nothing set-like is found. A
+ * reading with any set outside the import limits counts as unreadable, so
+ * the preview reports the line instead of offering sets the commit rejects.
+ */
 export function parseSetsLine(rawLine: string): ParsedSet[] | null {
+  const sets = readSetsLine(rawLine);
+  return sets && sets.length > 0 && sets.every(inLimits) ? sets : null;
+}
+
+function readSetsLine(rawLine: string): ParsedSet[] | null {
   let type: ParsedSetType = "WORKING";
   let text = rawLine.trim();
   const warmup = /^(?:w|wu|warmup|warm-up|aufwärmen|aufwaermen)[:\s]+/i.exec(text);
@@ -232,25 +280,32 @@ export function parseSetsLine(rawLine: string): ParsedSet[] | null {
   if (!text || !/\d/.test(text)) return null;
   const raw = rawLine.trim();
 
-  // A. "3x8 @ 80kg" / "3x8 mit 80"
-  let match = /^(\d{1,2})\s*x\s*(\d{1,3})\s*(?:@|mit|at)\s*(\d+(?:\.\d+)?)\s*(?:kg)?$/.exec(text);
+  const counted = (weight: number | null, n: string, reps: string) => {
+    const result = readReps(reps, +n);
+    return result
+      ? result.reps.map((r) => set(weight, r, raw, type, result.lowConfidence))
+      : null;
+  };
+
+  // A. "3x8 @ 80kg" / "3x8 mit 80" (reps may be joined: "3x888 @ 80")
+  let match = /^(\d{1,2})\s*x\s*(\d{1,12})\s*(?:@|mit|at)\s*(\d+(?:\.\d+)?)\s*(?:kg)?$/.exec(text);
   if (match) {
-    const [, n, reps, weight] = match;
-    return Array.from({ length: +n }, () => set(+weight, +reps, raw, type));
+    const sets = counted(+match[3], match[1], match[2]);
+    if (sets) return sets;
   }
 
-  // B. "80 kg 3x8" / "80kg: 3x8"
-  match = /^(\d+(?:\.\d+)?)\s*kg\s*[:,]?\s*(\d{1,2})\s*x\s*(\d{1,3})$/.exec(text);
+  // B. "80 kg 3x8" / "80kg: 3x8" / "80kg 3x888"
+  match = /^(\d+(?:\.\d+)?)\s*kg\s*[:,]?\s*(\d{1,2})\s*x\s*(\d{1,12})$/.exec(text);
   if (match) {
-    const [, weight, n, reps] = match;
-    return Array.from({ length: +n }, () => set(+weight, +reps, raw, type));
+    const sets = counted(+match[1], match[2], match[3]);
+    if (sets) return sets;
   }
 
   // B2. "3x8 80kg" (kg marker required to disambiguate)
-  match = /^(\d{1,2})\s*x\s*(\d{1,3})\s+(\d+(?:\.\d+)?)\s*kg$/.exec(text);
+  match = /^(\d{1,2})\s*x\s*(\d{1,12})\s+(\d+(?:\.\d+)?)\s*kg$/.exec(text);
   if (match) {
-    const [, n, reps, weight] = match;
-    return Array.from({ length: +n }, () => set(+weight, +reps, raw, type));
+    const sets = counted(+match[3], match[1], match[2]);
+    if (sets) return sets;
   }
 
   // C. "80 kg 8/8/7" / "80kg: 8, 8, 7"
@@ -261,7 +316,7 @@ export function parseSetsLine(rawLine: string): ParsedSet[] | null {
     const reps = repsList(rest);
     if (reps) return reps.map((r) => set(weight, r, raw, type));
     // C1. "100 kg 101010" (joined per-set reps) / "100 kg 12" (one set)
-    const token = repsToken(rest);
+    const token = readReps(rest, null);
     if (token) {
       return token.reps.map((r) => set(weight, r, raw, type, token.lowConfidence));
     }
@@ -277,18 +332,27 @@ export function parseSetsLine(rawLine: string): ParsedSet[] | null {
   // D. pair sequence: "80x8 80x8 77.5x6" (weight-first pairs)
   if (/^(?:\d+(?:\.\d+)?\s*x\s*\d{1,3}[\s,]*)+$/.test(text)) {
     const pairs = [...text.matchAll(/(\d+(?:\.\d+)?)\s*x\s*(\d{1,3})/g)];
+    // Weight × reps, where a 3-digit reps run is joined per-set reps.
+    const weightTimesReps = (weight: string, reps: string, flag: boolean) => {
+      const token = readReps(reps, null);
+      return token
+        ? token.reps.map((r) => set(+weight, r, raw, type, flag || token.lowConfidence))
+        : null;
+    };
     if (pairs.length > 1) {
-      return pairs.map(([, weight, reps]) => set(+weight, +reps, raw, type));
+      const groups = pairs.map(([, weight, reps]) => weightTimesReps(weight, reps, false));
+      return groups.every((group) => group !== null) ? groups.flat() : null;
     }
     // E. a single "AxB"
     const [, a, b] = pairs[0];
     if (!a.includes(".") && +a <= 6) {
-      // sets × reps, bodyweight
-      return Array.from({ length: +a }, () =>
-        set(null, +b, raw, type, +b <= 6),
-      );
+      // sets × reps, bodyweight ("3x10", or joined "3x655" = 6, 5, 5)
+      const result = readReps(b, +a);
+      return result
+        ? result.reps.map((r) => set(null, r, raw, type, result.lowConfidence || +b <= 6))
+        : null;
     }
-    return [set(+a, +b, raw, type, +a < 25)];
+    return weightTimesReps(a, b, +a < 25);
   }
 
   // F. bare reps list: "12/10/8" → bodyweight sets
@@ -313,13 +377,12 @@ export function distributeReps(sets: number, average: number): number[] | null {
   return Array.from({ length: sets }, (_, index) => base + (index < extra ? 1 : 0));
 }
 
-const MAX_GROUP_SETS = 10;
-
 /**
  * Multi-group lines written as "weight, then the work done with it":
  *   "90kgx6x2 100kgx3x2"  weight × reps × sets (× sets optional: "95kgx6")
  *   "140kg 3x5,33"        weight, then sets × average reps
  *   "3x10,66"             sets × average reps, bodyweight
+ *   "120kgx555", "3x655"  joined per-set reps, as everywhere (readReps)
  * Strict: every token must fit one of these shapes, otherwise the line is
  * left unread rather than partly guessed.
  */
@@ -336,7 +399,7 @@ function parseSetGroups(
   let pendingWeight: number | null = null;
 
   for (const token of tokens) {
-    const weighted = /^(\d+(?:[.,]\d+)?)kg(?:x(\d{1,3})(?:x(\d{1,2}))?)?$/.exec(token);
+    const weighted = /^(\d+(?:[.,]\d+)?)kg(?:x(\d{1,12})(?:x(\d{1,2}))?)?$/.exec(token);
     if (weighted) {
       if (pendingWeight !== null) return null; // two weights in a row: ambiguous
       const weight = Number(weighted[1].replace(",", "."));
@@ -344,20 +407,25 @@ function parseSetGroups(
         pendingWeight = weight;
         continue;
       }
-      const reps = Number(weighted[2]);
-      const count = weighted[3] === undefined ? 1 : Number(weighted[3]);
-      if (reps < 1 || count < 1 || count > MAX_GROUP_SETS) return null;
-      for (let i = 0; i < count; i++) sets.push(set(weight, reps, raw, type));
+      const count = weighted[3] === undefined ? null : Number(weighted[3]);
+      if (count !== null && (count < 1 || count > MAX_GROUP_SETS)) return null;
+      const reading = readReps(weighted[2], count);
+      if (!reading) return null;
+      for (const r of reading.reps) {
+        sets.push(set(weight, r, raw, type, reading.lowConfidence));
+      }
       continue;
     }
 
-    const work = /^(\d{1,2})x(\d{1,3}(?:[.,]\d{1,2})?)$/.exec(token);
+    const work = /^(\d{1,2})x(\d{1,12}|\d{1,3}[.,]\d{1,2})$/.exec(token);
     if (work) {
       const count = Number(work[1]);
       if (count < 1 || count > MAX_GROUP_SETS) return null;
-      const reps = distributeReps(count, Number(work[2].replace(",", ".")));
-      if (!reps) return null;
-      for (const r of reps) sets.push(set(pendingWeight, r, raw, type));
+      const reading = readReps(work[2], count);
+      if (!reading) return null;
+      for (const r of reading.reps) {
+        sets.push(set(pendingWeight, r, raw, type, reading.lowConfidence));
+      }
       pendingWeight = null;
       continue;
     }

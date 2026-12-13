@@ -220,6 +220,19 @@ From the first real notes chunk (1.1.3, verbatim fixture in
 - `Name 32kg` (weight, no reps) is reported as a skipped issue, not as an
   unreadable line.
 
+From the rest of the history (1.1.4): joined per-set reps work in every
+shape, not only after a weight. `3*655` = 6, 5, 5 (with a set count the
+run must cut into exactly that many sets), `120kg*555` = 3 × 5 at 120 kg.
+All shapes share one reps reader (`readReps`): ≤ 60 is a rep count, a
+longer run is joined reps, an otherwise unexplained value up to 200 is
+kept but flagged, and a unique split with atypical values (`3*1210` → 1,
+2, 10) is flagged as a likely typo. `lib/import/limits.ts` holds the
+bounds the commit validates (reps 1–200, weight ≤ 1000 kg); the parser
+applies the same bounds, so a line it can't fit is listed as unreadable in
+the preview instead of failing the whole commit. If the commit's
+validation ever does fail, the message names the workout date, exercise
+and set; it runs before any write, so nothing is saved.
+
 **Name mapping**: the preview groups exercises by normalized name, so each
 distinct name is matched once for the whole import. Mappings of
 unrecognized names to library exercises are saved as `ExerciseAlias` rows

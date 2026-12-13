@@ -145,6 +145,54 @@ Bizeps Curls 22kg 3*7,66`,
       ]);
     },
   },
+  {
+    // Found importing the rest of the real notes (2026-12-13): joined
+    // per-set reps after a "*" ("3*655" = 6, 5, 5) were read as 655 reps,
+    // which the preview showed and the commit then rejected (reps > 200).
+    name: "joined per-set reps after a set count or weight",
+    text: `20.11.23 Push
+Dipp 3*655
+Bankdrücken 80kg*8 100kg 3*655
+Kniebeuge 100kg*8 120kg*555
+Schrägbankdrücken 70kg 3*101010
+Crunches 3*80`,
+    verify: (result) => {
+      const fmt = (sets: { weightKg: number | null; reps: number }[]) =>
+        sets.map((s) => `${s.weightKg ?? "BW"}x${s.reps}`).join(" ");
+      expect(result.unmatchedLines).toEqual([]);
+      const exercises = result.workouts[0].exercises;
+      expect(exercises.map((e) => [e.rawName, fmt(e.sets)])).toEqual([
+        ["Dipp", "BWx6 BWx5 BWx5"],
+        ["Bankdrücken", "80x8 100x6 100x5 100x5"],
+        ["Kniebeuge", "100x8 120x5 120x5 120x5"],
+        ["Schrägbankdrücken", "70x10 70x10 70x10"],
+        ["Crunches", "BWx80 BWx80 BWx80"],
+      ]);
+      // 80 reps is plausible but unusual: imported, marked for a check.
+      expect(exercises[4].sets.every((s) => s.lowConfidence)).toBe(true);
+    },
+  },
+  {
+    // Same import: a value the commit would reject must surface in the
+    // preview as an unreadable line, never as sets.
+    name: "values outside the import limits are unreadable, not imported",
+    text: `21.11.23 Mix
+Seilspringen 3*500
+Beinpresse 1200kg 3*10
+Bankdrücken 100kg 10/0/8
+Klimmzüge 3*1210`,
+    verify: (result) => {
+      expect(result.unmatchedLines.map((l) => l.text)).toEqual([
+        "Seilspringen 3*500",
+        "Beinpresse 1200kg 3*10",
+        "Bankdrücken 100kg 10/0/8",
+      ]);
+      // Splits uniquely into 1, 2, 10: kept, but flagged as a likely typo.
+      const pullUps = result.workouts[0].exercises.find((e) => e.rawName === "Klimmzüge");
+      expect(pullUps?.sets.map((s) => s.reps)).toEqual([1, 2, 10]);
+      expect(pullUps?.sets.every((s) => s.lowConfidence)).toBe(true);
+    },
+  },
 ];
 
 describe("parser regressions", () => {
