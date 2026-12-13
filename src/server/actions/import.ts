@@ -58,12 +58,24 @@ const commitSchema = z.object({
     )
     .min(1)
     .max(3000),
+  learnAliases: z
+    .array(
+      z.object({
+        alias: z.string().trim().min(1).max(80),
+        exerciseId: z.string().min(1).max(64),
+      }),
+    )
+    .max(500)
+    .default([]),
 });
 
-export async function commitImportAction(input: { workouts: CommitWorkout[] }) {
+export async function commitImportAction(input: {
+  workouts: CommitWorkout[];
+  learnAliases?: { alias: string; exerciseId: string }[];
+}) {
   return run(async () => {
     const parsed = commitSchema.parse(input);
-    return commitImport(parsed.workouts as CommitWorkout[]);
+    return commitImport(parsed.workouts as CommitWorkout[], parsed.learnAliases);
   });
 }
 

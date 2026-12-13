@@ -1,8 +1,19 @@
 // Exercise matching for imports: exact against names and aliases first
 // (that's what the alias table is for), then a conservative fuzzy pass that
 // only ever produces a *suggestion* — never an automatic match.
+//
+// "Exact" is tolerant of how people write the same name: case, punctuation,
+// German umlauts vs their two-letter spellings (ü = ue), spacing and hyphens
+// (Tbar Row = T-Bar Row), and English plurals (Chin Ups = Chin-Up).
 
-export type CatalogExercise = { id: string; name: string; aliases: string[] };
+export type CatalogExercise = {
+  id: string;
+  name: string;
+  /** Stored aliases, including ones learned from earlier imports. */
+  aliases: string[];
+  /** Built-in synonyms (lib/exercise-synonyms.ts); lowest precedence. */
+  synonyms?: string[];
+};
 
 export type ExerciseMatch =
   | { exerciseId: string; via: "name" | "alias"; suggestion: null }
@@ -12,45 +23,90 @@ export function normalizeName(raw: string): string {
   return raw
     .toLowerCase()
     .replace(/ß/g, "ss")
+    .replace(/ä/g, "ae")
+    .replace(/ö/g, "oe")
+    .replace(/ü/g, "ue")
     .replace(/[().,:\-–_/]/g, " ")
     .replace(/\s+/g, " ")
     .trim();
 }
 
+/** Spacing-insensitive key: "Tbar Row", "T-Bar Row" and "T Bar Row" agree. */
+export function compactName(raw: string): string {
+  return normalizeName(raw).replace(/\s+/g, "");
+}
+
+/**
+ * Plural-tolerant key: drops a trailing "s" from each word before
+ * compacting, so "Chin Ups" = "Chin-Up" and "Face Pulls" = "Face Pull".
+ * Applied to both sides, so words that genuinely end in "s" ("press")
+ * still compare equal to themselves.
+ */
+export function singularName(raw: string): string {
+  return normalizeName(raw)
+    .split(" ")
+    .map((word) => (word.length >= 3 && word.endsWith("s") ? word.slice(0, -1) : word))
+    .join("");
+}
+
+function tokens(text: string): Set<string> {
+  return new Set(text.split(" ").filter(Boolean));
+}
+
 function tokenOverlap(a: string, b: string): number {
-  const tokensA = new Set(a.split(" "));
-  const tokensB = new Set(b.split(" "));
+  const tokensA = tokens(a);
+  const tokensB = tokens(b);
   let shared = 0;
   for (const token of tokensA) if (tokensB.has(token)) shared += 1;
   return shared / Math.max(tokensA.size, tokensB.size);
 }
 
+type Hit = { id: string; via: "name" | "alias" };
+
 export function buildMatcher(catalog: CatalogExercise[]) {
-  const exact = new Map<string, { id: string; via: "name" | "alias" }>();
+  const keyFns = [normalizeName, compactName, singularName];
+  const maps = keyFns.map(() => new Map<string, Hit>());
+  const index = (value: string, hit: Hit) => {
+    keyFns.forEach((keyFn, i) => {
+      const key = keyFn(value);
+      if (key && !maps[i].has(key)) maps[i].set(key, hit);
+    });
+  };
+  // Precedence on key collisions: names, then stored (incl. learned)
+  // aliases, then built-in synonyms.
+  for (const exercise of catalog) index(exercise.name, { id: exercise.id, via: "name" });
   for (const exercise of catalog) {
-    exact.set(normalizeName(exercise.name), { id: exercise.id, via: "name" });
+    for (const alias of exercise.aliases) index(alias, { id: exercise.id, via: "alias" });
   }
   for (const exercise of catalog) {
-    for (const alias of exercise.aliases) {
-      const key = normalizeName(alias);
-      if (!exact.has(key)) exact.set(key, { id: exercise.id, via: "alias" });
+    for (const synonym of exercise.synonyms ?? []) {
+      index(synonym, { id: exercise.id, via: "alias" });
     }
   }
 
   return function match(rawName: string): ExerciseMatch {
-    const normalized = normalizeName(rawName);
-    const hit = exact.get(normalized);
-    if (hit) return { exerciseId: hit.id, via: hit.via, suggestion: null };
+    for (let i = 0; i < keyFns.length; i++) {
+      const hit = maps[i].get(keyFns[i](rawName));
+      if (hit) return { exerciseId: hit.id, via: hit.via, suggestion: null };
+    }
 
+    const normalized = normalizeName(rawName);
     let best: { id: string; name: string; score: number } | null = null;
     for (const exercise of catalog) {
-      const candidates = [exercise.name, ...exercise.aliases].map(normalizeName);
+      const candidates = [exercise.name, ...exercise.aliases, ...(exercise.synonyms ?? [])].map(
+        normalizeName,
+      );
       for (const candidate of candidates) {
-        let score = 0;
+        let score: number;
         if (candidate.startsWith(normalized) || normalized.startsWith(candidate)) {
           score = 0.9;
         } else if (candidate.includes(normalized) || normalized.includes(candidate)) {
-          score = 0.75;
+          // Containment counts less when the longer name has extra words:
+          // "Reverse Butterfly" contains "Butterfly" (Pec Deck), but the
+          // extra "Reverse" is exactly what makes it a different exercise.
+          const shorter = Math.min(tokens(candidate).size, tokens(normalized).size);
+          const longer = Math.max(tokens(candidate).size, tokens(normalized).size);
+          score = 0.75 * (shorter / longer);
         } else {
           score = tokenOverlap(normalized, candidate);
         }

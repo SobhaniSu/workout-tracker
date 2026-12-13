@@ -1,3 +1,4 @@
+import { builtInSynonyms } from "@/lib/exercise-synonyms";
 import { prisma } from "@/lib/prisma";
 import type { LibraryExerciseDTO } from "@/types/workout";
 import { getOwnerUser } from "./user";
@@ -18,7 +19,11 @@ export async function getExerciseLibrary(): Promise<LibraryExerciseDTO[]> {
     name: exercise.name,
     equipment: exercise.equipment,
     primaryMuscles: exercise.muscles.map((mapping) => mapping.muscle),
-    aliases: exercise.aliases.map((alias) => alias.alias),
+    // Built-in German names are searchable too ("Kniebeuge" → Back Squat).
+    aliases: [
+      ...exercise.aliases.map((alias) => alias.alias),
+      ...builtInSynonyms(exercise.name),
+    ],
   }));
 }
 

@@ -97,6 +97,32 @@ export function parseDateLine(
   return null;
 }
 
+/** "11.11.23Push", "13.11.23 Beine", "12.03. Pull": a dotted date, then a digit-free title. */
+const DATE_WITH_TITLE = /^(\d{1,2})\.(\d{1,2})\.(\d{4}|\d{2})?\s*([^\d\s][^\d]*)$/;
+
+/**
+ * A line that starts a workout: either a date on its own, or a dotted date
+ * followed directly by the workout's name. The title may not contain digits,
+ * so a set line can never be mistaken for a date header.
+ */
+export function parseDateHeader(
+  line: string,
+  context: { now: Date; lastYear: number | null },
+): { date: string; title: string | null } | null {
+  const whole = parseDateLine(line, context);
+  if (whole !== null) return { date: whole, title: null };
+  const text = line.trim().replace(WEEKDAY_PREFIX, "").trim();
+  const match = DATE_WITH_TITLE.exec(text);
+  if (!match) return null;
+  const day = +match[1];
+  const month = +match[2];
+  const year = resolveYear(match[3] ? +match[3] : null, month, day, context);
+  const date = toIso(year, month, day);
+  if (date === null) return null;
+  const title = match[4].trim();
+  return { date, title: title.length > 0 && title.length <= 40 ? title : null };
+}
+
 // ── Set-line parsing ──────────────────────────────────────────────────
 
 /** "82,5" → "82.5" but "8,8,7" stays a list — plate fractions only. */
@@ -269,7 +295,78 @@ export function parseSetsLine(rawLine: string): ParsedSet[] | null {
   const bare = repsList(text);
   if (bare) return bare.map((r) => set(null, r, raw, type));
 
-  return null;
+  // G. multi-group "weight, then work" notation (see parseSetGroups)
+  return parseSetGroups(text, raw, type);
+}
+
+/**
+ * Sets × average reps → per-set reps, higher sets first. Notes shorthand
+ * such as "3*6,33" records 3 sets averaging 6.33 reps, i.e. 19 reps in
+ * total, which becomes 7, 6, 6. Total reps (and so volume) are exact; the
+ * split across sets is the assumption.
+ */
+export function distributeReps(sets: number, average: number): number[] | null {
+  const total = Math.round(sets * average);
+  if (sets < 1 || total < sets) return null;
+  const base = Math.floor(total / sets);
+  const extra = total - base * sets;
+  return Array.from({ length: sets }, (_, index) => base + (index < extra ? 1 : 0));
+}
+
+const MAX_GROUP_SETS = 10;
+
+/**
+ * Multi-group lines written as "weight, then the work done with it":
+ *   "90kgx6x2 100kgx3x2"  weight × reps × sets (× sets optional: "95kgx6")
+ *   "140kg 3x5,33"        weight, then sets × average reps
+ *   "3x10,66"             sets × average reps, bodyweight
+ * Strict: every token must fit one of these shapes, otherwise the line is
+ * left unread rather than partly guessed.
+ */
+function parseSetGroups(
+  text: string,
+  raw: string,
+  type: ParsedSetType,
+): ParsedSet[] | null {
+  const tokens = text
+    .replace(/(\d)\s+kg/g, "$1kg")
+    .split(/\s+/)
+    .filter(Boolean);
+  const sets: ParsedSet[] = [];
+  let pendingWeight: number | null = null;
+
+  for (const token of tokens) {
+    const weighted = /^(\d+(?:[.,]\d+)?)kg(?:x(\d{1,3})(?:x(\d{1,2}))?)?$/.exec(token);
+    if (weighted) {
+      if (pendingWeight !== null) return null; // two weights in a row: ambiguous
+      const weight = Number(weighted[1].replace(",", "."));
+      if (weighted[2] === undefined) {
+        pendingWeight = weight;
+        continue;
+      }
+      const reps = Number(weighted[2]);
+      const count = weighted[3] === undefined ? 1 : Number(weighted[3]);
+      if (reps < 1 || count < 1 || count > MAX_GROUP_SETS) return null;
+      for (let i = 0; i < count; i++) sets.push(set(weight, reps, raw, type));
+      continue;
+    }
+
+    const work = /^(\d{1,2})x(\d{1,3}(?:[.,]\d{1,2})?)$/.exec(token);
+    if (work) {
+      const count = Number(work[1]);
+      if (count < 1 || count > MAX_GROUP_SETS) return null;
+      const reps = distributeReps(count, Number(work[2].replace(",", ".")));
+      if (!reps) return null;
+      for (const r of reps) sets.push(set(pendingWeight, r, raw, type));
+      pendingWeight = null;
+      continue;
+    }
+
+    return null;
+  }
+
+  if (pendingWeight !== null || sets.length === 0) return null;
+  return sets;
 }
 
 // ── Document walking ──────────────────────────────────────────────────
@@ -287,6 +384,8 @@ function carriesSets(text: string): boolean {
 
 const INLINE_EXERCISE =
   /^([a-zä-üß][a-zä-üß\s\-.()äöüß]*?)\s*[:\-]?\s+(\d.*)$/i;
+
+const WEIGHT_ONLY = /^\d+(?:[.,]\d+)?\s*kg$/i;
 
 export function parseNotesText(
   text: string,
@@ -307,10 +406,16 @@ export function parseNotesText(
   for (let i = 0; i < contentLines.length; i++) {
     const { text: line, lineNumber } = contentLines[i];
 
-    const date = parseDateLine(line, { now, lastYear });
-    if (date !== null) {
-      lastYear = +date.slice(0, 4);
-      current = { date, rawDate: line, name: null, exercises: [], issues: [] };
+    const header = parseDateHeader(line, { now, lastYear });
+    if (header !== null) {
+      lastYear = +header.date.slice(0, 4);
+      current = {
+        date: header.date,
+        rawDate: line,
+        name: header.title,
+        exercises: [],
+        issues: [],
+      };
       currentExercise = null;
       workouts.push(current);
       continue;
@@ -335,14 +440,20 @@ export function parseNotesText(
     // "Bench 80x8 80x8" — name and sets on one line.
     const inline = INLINE_EXERCISE.exec(line);
     if (inline) {
+      const rawName = inline[1].replace(/[:\-]\s*$/, "").trim();
       const inlineSets = parseSetsLine(inline[2]);
       if (inlineSets) {
-        currentExercise = {
-          rawName: inline[1].replace(/[:\-]\s*$/, "").trim(),
-          sets: inlineSets,
-          issues: [],
-        };
+        currentExercise = { rawName, sets: inlineSets, issues: [] };
         current.exercises.push(currentExercise);
+        continue;
+      }
+      // "Schulterdrücken 32kg": a weight but no reps — nothing to import,
+      // but say so precisely instead of calling the line unreadable.
+      if (WEIGHT_ONLY.test(inline[2].trim())) {
+        current.issues.push(
+          `${rawName}: weight without reps (“${inline[2].trim()}”) — skipped`,
+        );
+        currentExercise = null;
         continue;
       }
     }

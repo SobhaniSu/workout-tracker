@@ -1,10 +1,80 @@
 import { describe, expect, it } from "vitest";
 import {
+  distributeReps,
+  parseDateHeader,
   parseDateLine,
   parseNotesText,
   parseSetsLine,
   splitJoinedReps,
 } from "./notes-parser";
+
+describe("parseDateHeader", () => {
+  const ctx = { now: new Date(2026, 11, 13), lastYear: null };
+
+  it("reads a dotted date with the title attached or spaced", () => {
+    expect(parseDateHeader("11.11.23Push", ctx)).toEqual({ date: "2023-11-11", title: "Push" });
+    expect(parseDateHeader("13.11.23 Beine ", ctx)).toEqual({ date: "2023-11-13", title: "Beine" });
+    expect(parseDateHeader("12.03.2024 Oberkörper", ctx)).toEqual({
+      date: "2024-03-12",
+      title: "Oberkörper",
+    });
+  });
+
+  it("still reads date-only lines, without a title", () => {
+    expect(parseDateHeader("12.03.2024", ctx)).toEqual({ date: "2024-03-12", title: null });
+  });
+
+  it("never mistakes a set line for a date header", () => {
+    expect(parseDateHeader("12.5 kg 3x10", ctx)).toBeNull();
+    expect(parseDateHeader("11.11.23 Bank 100kg", ctx)).toBeNull(); // title has digits
+    expect(parseDateHeader("30.02.23 Push", ctx)).toBeNull(); // impossible date
+  });
+});
+
+describe("distributeReps", () => {
+  it("turns sets × average into per-set reps, higher sets first", () => {
+    expect(distributeReps(3, 6.33)).toEqual([7, 6, 6]);
+    expect(distributeReps(3, 10.66)).toEqual([11, 11, 10]);
+    expect(distributeReps(2, 8.5)).toEqual([9, 8]);
+    expect(distributeReps(4, 6.5)).toEqual([7, 7, 6, 6]);
+    expect(distributeReps(3, 13)).toEqual([13, 13, 13]);
+  });
+
+  it("preserves the exact total", () => {
+    const reps = distributeReps(3, 5.33)!;
+    expect(reps.reduce((a, b) => a + b, 0)).toBe(16);
+  });
+
+  it("rejects impossible averages", () => {
+    expect(distributeReps(3, 0.2)).toBeNull();
+    expect(distributeReps(0, 8)).toBeNull();
+  });
+});
+
+describe("parseSetsLine: weight-then-work groups", () => {
+  const fmt = (line: string) =>
+    parseSetsLine(line)?.map((s) => `${s.weightKg ?? "BW"}x${s.reps}`).join(" ") ?? null;
+
+  it("reads weight × reps × sets groups", () => {
+    expect(fmt("90kg*6*2 100kg*3*2")).toBe("90x6 90x6 100x3 100x3");
+    expect(fmt("95kg*6")).toBe("95x6");
+  });
+
+  it("reads a weight followed by sets × average reps", () => {
+    expect(fmt("120kg*6 140kg 3*5,33")).toBe("120x6 140x6 140x5 140x5");
+    expect(fmt("70 kg 2*8,5")).toBe("70x9 70x8");
+  });
+
+  it("reads bodyweight sets × average reps", () => {
+    expect(fmt("4*6,5")).toBe("BWx7 BWx7 BWx6 BWx6");
+  });
+
+  it("refuses to guess when a token doesn't fit", () => {
+    expect(fmt("90kg 100kg 3*8")).toBeNull(); // two weights in a row
+    expect(fmt("100kg*6 something")).toBeNull();
+    expect(fmt("32kg")).toBeNull(); // weight without reps
+  });
+});
 
 describe("splitJoinedReps", () => {
   it("splits uniquely readable runs with certainty", () => {

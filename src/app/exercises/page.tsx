@@ -4,6 +4,7 @@ import {
   type LibraryEntry,
 } from "@/components/exercises/library-browser";
 import { PageHeader } from "@/components/ui/page-header";
+import { builtInSynonyms } from "@/lib/exercise-synonyms";
 import { prisma } from "@/lib/prisma";
 
 export const metadata: Metadata = { title: "Exercises" };
@@ -24,7 +25,10 @@ export default async function ExercisesPage() {
     name: exercise.name,
     category: exercise.category,
     equipment: exercise.equipment,
-    aliases: exercise.aliases.map((alias) => alias.alias),
+    aliases: [
+      ...exercise.aliases.map((alias) => alias.alias),
+      ...builtInSynonyms(exercise.name),
+    ],
     muscles: exercise.muscles.map((mapping) => ({
       muscle: mapping.muscle,
       role: mapping.role,

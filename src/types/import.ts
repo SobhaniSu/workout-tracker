@@ -46,5 +46,7 @@ export type ImportCommitResultDTO = {
   created: number;
   skipped: number;
   exercisesCreated: number;
+  /** Name mappings remembered for future imports. */
+  aliasesLearned: number;
   batchId: string;
 };

@@ -1,6 +1,7 @@
 // Import pipeline: parse → match → validate → preview; nothing is written
 // until the user commits an explicitly confirmed payload. Committed history
 // then goes through the same PR replay as everything else.
+import { builtInSynonyms } from "@/lib/exercise-synonyms";
 import { buildMatcher, type CatalogExercise } from "@/lib/import/matching";
 import { parseNotesText } from "@/lib/import/notes-parser";
 import {
@@ -40,6 +41,7 @@ export async function prepareImport(text: string): Promise<ImportPreviewDTO> {
     id: exercise.id,
     name: exercise.name,
     aliases: exercise.aliases.map((alias) => alias.alias),
+    synonyms: builtInSynonyms(exercise.name),
   }));
   const match = buildMatcher(catalog);
 
@@ -124,6 +126,7 @@ export type CommitWorkout = {
 
 export async function commitImport(
   workouts: CommitWorkout[],
+  learnAliases: { alias: string; exerciseId: string }[] = [],
 ): Promise<ImportCommitResultDTO> {
   const user = await getOwnerUser();
   // One batch id per run: transparent in exports, reversible via undo.
@@ -225,7 +228,30 @@ export async function commitImport(
     { timeout: 120_000 },
   );
 
-  return { created, skipped, exercisesCreated, batchId };
+  // Remember name mappings ("Bankdrücken" → Barbell Bench Press) so the
+  // next import matches them automatically. Existing aliases are left as
+  // they are; only live exercises can receive one.
+  let aliasesLearned = 0;
+  if (learnAliases.length > 0) {
+    const liveIds = new Set(
+      (
+        await prisma.exercise.findMany({
+          where: {
+            id: { in: [...new Set(learnAliases.map((a) => a.exerciseId))] },
+            deletedAt: null,
+          },
+          select: { id: true },
+        })
+      ).map((exercise) => exercise.id),
+    );
+    const result = await prisma.exerciseAlias.createMany({
+      data: learnAliases.filter((a) => liveIds.has(a.exerciseId)),
+      skipDuplicates: true,
+    });
+    aliasesLearned = result.count;
+  }
+
+  return { created, skipped, exercisesCreated, aliasesLearned, batchId };
 }
 
 // ── Batch management: transparency + reversibility ────────────────────

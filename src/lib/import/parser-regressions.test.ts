@@ -82,6 +82,69 @@ const REGRESSIONS: Regression[] = [
       expect(result.unmatchedLines).toEqual([]);
     },
   },
+  {
+    // Real notes chunk (2026-12), verbatim. Before 1.1.3 every line was
+    // unreadable: date lines carry the title ("11.11.23Push"), sets use
+    // weight×reps×sets groups and sets×average reps ("3*6,33").
+    name: "real notes chunk: dated titles, rep groups, average reps",
+    text: `11.11.23Push
+
+Bankdrücken 90kg*6*2 100kg*3*2
+Schulterdrücken 32kg
+Incline Bench Smith 75kg 3*6,33
+Seitheben 22kg 3*10,33
+Dipp 3*10,66
+Trizepsdrücken 95kg*6 70kg 2*8,5
+
+13.11.23 Beine
+
+Kniebeuge 120kg*6 140kg 3*5,33
+Beinstrecker 105kg 3*13
+RDL KH 50kg 3*8,66
+
+15.11.23 Pull
+
+Tbar Row 90kg 3*7,33
+Rudern 100kg 3*10,66
+Chin Ups 4*6,5
+Reverse Butterfly 70kg 3*10,66
+Bizeps Curls 22kg 3*7,66`,
+    verify: (result) => {
+      const fmt = (sets: { weightKg: number | null; reps: number }[]) =>
+        sets.map((s) => `${s.weightKg ?? "BW"}x${s.reps}`).join(" ");
+
+      expect(result.unmatchedLines).toEqual([]);
+      expect(result.workouts.map((w) => [w.date, w.name])).toEqual([
+        ["2023-11-11", "Push"],
+        ["2023-11-13", "Beine"],
+        ["2023-11-15", "Pull"],
+      ]);
+
+      const [push, legs, pull] = result.workouts;
+      expect(push.issues).toEqual([
+        "Schulterdrücken: weight without reps (“32kg”) — skipped",
+      ]);
+      expect(push.exercises.map((e) => [e.rawName, fmt(e.sets)])).toEqual([
+        ["Bankdrücken", "90x6 90x6 100x3 100x3"],
+        ["Incline Bench Smith", "75x7 75x6 75x6"],
+        ["Seitheben", "22x11 22x10 22x10"],
+        ["Dipp", "BWx11 BWx11 BWx10"],
+        ["Trizepsdrücken", "95x6 70x9 70x8"],
+      ]);
+      expect(legs.exercises.map((e) => [e.rawName, fmt(e.sets)])).toEqual([
+        ["Kniebeuge", "120x6 140x6 140x5 140x5"],
+        ["Beinstrecker", "105x13 105x13 105x13"],
+        ["RDL KH", "50x9 50x9 50x8"],
+      ]);
+      expect(pull.exercises.map((e) => [e.rawName, fmt(e.sets)])).toEqual([
+        ["Tbar Row", "90x8 90x7 90x7"],
+        ["Rudern", "100x11 100x11 100x10"],
+        ["Chin Ups", "BWx7 BWx7 BWx6 BWx6"],
+        ["Reverse Butterfly", "70x11 70x11 70x10"],
+        ["Bizeps Curls", "22x8 22x8 22x7"],
+      ]);
+    },
+  },
 ];
 
 describe("parser regressions", () => {

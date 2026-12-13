@@ -107,6 +107,7 @@ new Neon DB → set env → `npx prisma migrate deploy` →
 | "The sign-in email couldn't be sent" | Resend refused it or an auth env var is missing. Vercel → Logs shows the exact `[auth][error]` / `[signin]` line. Resend's default sender `onboarding@resend.dev` only delivers to the email address of the Resend account owner |
 | Prisma "too many connections" | App is using the direct URL — `DATABASE_URL` must be the pooled string |
 | First request of the day is slow (~1 s) | Neon free-tier autosuspend cold start — expected; paid tier removes it |
+| `P1001: Can't reach database server` after a pause | Neon was waking up and the connection timed out. Since 1.1.3 the app adds `connect_timeout=15` to `DATABASE_URL` automatically (`src/lib/db-url.ts`); a URL that sets its own value keeps it |
 | Stale UI after deploy | Old service worker still active — reload via the update toast, or twice |
 | `AUTH_DISABLED` seems ignored | By design: it only works in development builds |
 | `db:check` works but `next dev` says "URL must start with postgresql://" | A `.env.local` exists. Next.js reads it *before* `.env`; the Prisma CLI reads only `.env`. Fill it with real values or delete it |

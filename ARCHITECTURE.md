@@ -206,8 +206,37 @@ guessed. Supported set shapes: `80x8 80x8`, `3x8 @ 80kg`, `80 kg 3x8`,
 `Bench 80x8 80x8`, and (from real notes, 1.1.2) `Bankdrücken 100kg 3*10`,
 `100 kg 12` (one set) and `100 kg 101010` (per-set reps written joined:
 10, 10, 10; ambiguous runs like `1212` resolve to the most plausible split
-and are flagged for review). Every workout must start with a date-only
-line; the preview explains this when it finds none.
+and are flagged for review). Every workout starts with a date line; the
+preview explains this when it finds none.
+
+From the first real notes chunk (1.1.3, verbatim fixture in
+`parser-regressions.test.ts`):
+- **Date + title on one line**: `11.11.23Push`, `13.11.23 Beine` (dotted
+  date, then a digit-free title that becomes the workout name).
+- **Weight-then-work groups**: `90kg*6*2 100kg*3*2` = weight × reps × sets
+  per group; `140kg 3*5,33` = weight, then sets × *average* reps. Averages
+  become per-set reps with the exact total and higher sets first
+  (`3*6,33` → 19 reps → 7, 6, 6). Bodyweight: `3*10,66`.
+- `Name 32kg` (weight, no reps) is reported as a skipped issue, not as an
+  unreadable line.
+
+**Name mapping**: the preview groups exercises by normalized name, so each
+distinct name is matched once for the whole import. Mappings of
+unrecognized names to library exercises are saved as `ExerciseAlias` rows
+on commit (opt-out checkbox, `lib/import/aliases.ts`), so the importer
+learns the user's vocabulary.
+
+**Bilingual matching** (notes mix German and English): exact matching
+tolerates case, punctuation, umlaut spellings (ü = ue), spacing/hyphens
+("Tbar Row" = "T-Bar Row") and English plurals ("Chin Ups" = Chin-Up).
+`lib/exercise-synonyms.ts` adds built-in German names for library
+exercises: unambiguous terms only (Bankdrücken, Kniebeuge, Seitheben…),
+because a recognized name imports without review. They are code, not
+data, so no migration is needed. They are also searchable in the picker
+and library. Precedence on collisions: exercise names, then stored (incl.
+learned) aliases, then built-in synonyms, so a user's own mapping always
+wins. Fuzzy suggestions down-weight containment when the longer name has
+extra words ("Reverse Butterfly" no longer suggests Pec Deck).
 
 The service worker registers in production only. In development, script
 chunks keep stable URLs, so its cache-first strategy would serve stale code;
