@@ -203,7 +203,15 @@ weight×reps (low-confidence flagged in the gray zone); `w:`/`warmup`
 prefixes mark warm-ups; unreadable lines are isolated and reported, never
 guessed. Supported set shapes: `80x8 80x8`, `3x8 @ 80kg`, `80 kg 3x8`,
 `3x8 80kg`, `80 kg 8/8/7`, `8,8,7 mit 80`, `12/10/8`, inline
-`Bench 80x8 80x8`.
+`Bench 80x8 80x8`, and (from real notes, 1.1.2) `Bankdrücken 100kg 3*10`,
+`100 kg 12` (one set) and `100 kg 101010` (per-set reps written joined:
+10, 10, 10; ambiguous runs like `1212` resolve to the most plausible split
+and are flagged for review). Every workout must start with a date-only
+line; the preview explains this when it finds none.
+
+The service worker registers in production only. In development, script
+chunks keep stable URLs, so its cache-first strategy would serve stale code;
+development builds unregister any leftover worker.
 
 Nothing is written at preview time. Commit takes an explicitly confirmed
 payload (per-exercise resolution: existing / create / skip; duplicates only

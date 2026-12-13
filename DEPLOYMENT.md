@@ -103,7 +103,8 @@ new Neon DB → set env → `npx prisma migrate deploy` →
 |---|---|
 | `MissingAdapter` auth error | `VerificationToken` migration not applied — run `prisma migrate deploy` |
 | Sign-in email never arrives | `AUTH_RESEND_KEY` missing/invalid; check Resend dashboard logs |
-| "This email isn't authorized" | `AUTH_ALLOWED_EMAIL` doesn't match (comparison is case-insensitive) |
+| "This email isn't authorized" | `AUTH_ALLOWED_EMAIL` doesn't match. Case, surrounding quotes, and whitespace are ignored (since 1.1.2), so the address itself differs |
+| "The sign-in email couldn't be sent" | Resend refused it or an auth env var is missing. Vercel → Logs shows the exact `[auth][error]` / `[signin]` line. Resend's default sender `onboarding@resend.dev` only delivers to the email address of the Resend account owner |
 | Prisma "too many connections" | App is using the direct URL — `DATABASE_URL` must be the pooled string |
 | First request of the day is slow (~1 s) | Neon free-tier autosuspend cold start — expected; paid tier removes it |
 | Stale UI after deploy | Old service worker still active — reload via the update toast, or twice |

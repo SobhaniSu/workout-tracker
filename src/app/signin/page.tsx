@@ -1,8 +1,22 @@
 import { Dumbbell, MailCheck } from "lucide-react";
 import type { Metadata } from "next";
-import { signIn } from "@/auth";
+import { requestMagicLink } from "./actions";
 
 export const metadata: Metadata = { title: "Sign in" };
+
+// Distinct, plain-language messages per failure so the cause is visible on
+// the page. Details (e.g. the email provider's response) stay in server logs.
+function errorMessage(type: string): string {
+  switch (type) {
+    case "AccessDenied":
+      return "This email isn’t authorized for this app.";
+    case "Verification":
+      return "That sign-in link has expired or was already used. Request a new one.";
+    default:
+      // Configuration errors and email-provider refusals both land here.
+      return "The sign-in email couldn’t be sent. The server’s email or sign-in settings need attention.";
+  }
+}
 
 export default async function SignInPage({
   searchParams,
@@ -33,22 +47,14 @@ export default async function SignInPage({
             Sign in with your email — no password, just a magic link.
           </p>
           {error && (
-            <p className="mt-4 w-full rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">
-              {error === "AccessDenied"
-                ? "This email isn’t authorized for this instance."
-                : "Sign-in failed — try again."}
+            <p
+              role="alert"
+              className="mt-4 w-full rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger"
+            >
+              {errorMessage(error)}
             </p>
           )}
-          <form
-            className="mt-6 w-full space-y-2"
-            action={async (formData) => {
-              "use server";
-              await signIn("resend", {
-                email: String(formData.get("email") ?? ""),
-                redirectTo: "/",
-              });
-            }}
-          >
+          <form className="mt-6 w-full space-y-2" action={requestMagicLink}>
             <input
               type="email"
               name="email"

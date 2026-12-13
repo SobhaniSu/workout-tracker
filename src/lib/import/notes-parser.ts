@@ -9,6 +9,9 @@
 // - Decimal commas are plate fractions: "82,5" → 82.5; "8,8,7" is a reps list.
 // - "AxB" alone: A ≤ 6 reads as sets×reps (bodyweight); otherwise weight×reps
 //   (flagged low-confidence for weights under 25 kg).
+// - After "<weight> kg", one number is one set ("100 kg 12") and a longer
+//   digit run is joined per-set reps ("100 kg 101010" = 10, 10, 10); see
+//   splitJoinedReps for how ambiguous runs are resolved and flagged.
 // - Lines starting with w/wu/warmup/aufwärmen parse as warm-up sets.
 import type {
   ParsedExercise,
@@ -129,6 +132,67 @@ function repsList(text: string): number[] | null {
   return text.split(/[/,]/).map((part) => parseInt(part.trim(), 10));
 }
 
+/** Upper bound for one set when reps are written joined ("101010"). */
+const MAX_JOINED_REPS = 30;
+/** Upper bound for a single set written as its own number ("100 kg 12"). */
+const MAX_SINGLE_SET_REPS = 60;
+
+/**
+ * Notes shorthand: per-set reps written without separators, e.g. "101010"
+ * for three sets of 10 or "8765" for a descending pyramid. Every way of
+ * cutting the digits into 1–2 digit sets (no zeros, no leading zeros,
+ * ≤ 30 reps) is considered. A unique cut is certain. Otherwise uniform cuts
+ * (every set written with the same number of digits) win, then cuts whose
+ * sets all sit in a typical 3–20 range, and the result is flagged ambiguous.
+ */
+export function splitJoinedReps(
+  digits: string,
+): { reps: number[]; ambiguous: boolean } | null {
+  if (!/^\d{2,12}$/.test(digits)) return null;
+  const cuts: number[][] = [];
+  const walk = (index: number, acc: number[]) => {
+    if (index === digits.length) {
+      if (acc.length >= 2) cuts.push([...acc]);
+      return;
+    }
+    for (const length of [1, 2]) {
+      const part = digits.slice(index, index + length);
+      if (part.length < length || part.startsWith("0")) continue;
+      const value = Number(part);
+      if (value < 1 || value > MAX_JOINED_REPS) continue;
+      acc.push(value);
+      walk(index + length, acc);
+      acc.pop();
+    }
+  };
+  walk(0, []);
+  if (cuts.length === 0) return null;
+  if (cuts.length === 1) return { reps: cuts[0], ambiguous: false };
+  const width = (n: number) => String(n).length;
+  const uniform = cuts.filter((cut) => cut.every((v) => width(v) === width(cut[0])));
+  const pool = uniform.length > 0 ? uniform : cuts;
+  const typical = pool.filter((cut) => cut.every((v) => v >= 3 && v <= 20));
+  return { reps: (typical.length > 0 ? typical : pool)[0], ambiguous: true };
+}
+
+/** One trailing rep token: "12" is one set, "101010" is three. */
+function repsToken(
+  token: string,
+): { reps: number[]; lowConfidence: boolean } | null {
+  if (!/^\d+$/.test(token)) return null;
+  const value = Number(token);
+  if (
+    token.length <= 2 &&
+    !token.startsWith("0") &&
+    value >= 1 &&
+    value <= MAX_SINGLE_SET_REPS
+  ) {
+    return { reps: [value], lowConfidence: false };
+  }
+  const split = splitJoinedReps(token);
+  return split ? { reps: split.reps, lowConfidence: split.ambiguous } : null;
+}
+
 /** Parse one line into sets, or null when nothing set-like is found. */
 export function parseSetsLine(rawLine: string): ParsedSet[] | null {
   let type: ParsedSetType = "WORKING";
@@ -166,8 +230,15 @@ export function parseSetsLine(rawLine: string): ParsedSet[] | null {
   // C. "80 kg 8/8/7" / "80kg: 8, 8, 7"
   match = /^(\d+(?:\.\d+)?)\s*kg\s*[:,]?\s*(.+)$/.exec(text);
   if (match) {
-    const reps = repsList(match[2].trim());
-    if (reps) return reps.map((r) => set(+match![1], r, raw, type));
+    const weight = +match[1];
+    const rest = match[2].trim();
+    const reps = repsList(rest);
+    if (reps) return reps.map((r) => set(weight, r, raw, type));
+    // C1. "100 kg 101010" (joined per-set reps) / "100 kg 12" (one set)
+    const token = repsToken(rest);
+    if (token) {
+      return token.reps.map((r) => set(weight, r, raw, type, token.lowConfidence));
+    }
   }
 
   // C2. "8/8/7 @ 80kg" / "8, 8, 7 mit 80 kg"

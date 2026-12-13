@@ -51,8 +51,11 @@ export function Sheet({
     <AnimatePresence>
       {open && (
         <>
+          {/* z-[60]: modal layer, above the mobile tab bar and toasts (z-50).
+              At z-50 the tab bar, rendered later in the DOM, covered the
+              sheet's bottom edge where the confirm buttons sit. */}
           <motion.div
-            className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm"
+            className="fixed inset-0 z-[60] bg-black/60 backdrop-blur-sm"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
@@ -65,7 +68,7 @@ export function Sheet({
             aria-label={title}
             tabIndex={-1}
             className={cn(
-              "fixed inset-x-0 bottom-0 z-50 mx-auto flex max-h-[85dvh] w-full max-w-lg flex-col rounded-t-2xl border border-border bg-surface",
+              "fixed inset-x-0 bottom-0 z-[60] mx-auto flex max-h-[85dvh] w-full max-w-lg flex-col rounded-t-2xl border border-border bg-surface",
               className,
             )}
             initial={{ y: "100%" }}

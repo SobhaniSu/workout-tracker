@@ -13,6 +13,9 @@ export const authConfig = {
   pages: {
     signIn: "/signin",
     verifyRequest: "/signin?sent=1",
+    // Auth.js route errors (e.g. an expired magic link) land on our own page
+    // with ?error=<type> instead of Auth.js's unstyled default page.
+    error: "/signin",
   },
   callbacks: {
     authorized({ auth }) {

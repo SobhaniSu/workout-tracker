@@ -55,6 +55,33 @@ const REGRESSIONS: Regression[] = [
       expect(result.workouts[0].date).toBe("2025-12-28");
     },
   },
+  {
+    // Real notes (2026-12): name, weight, sets*reps on one line.
+    name: "inline name + weight + sets*reps",
+    text: "12.03.2024\nBankdrücken 100kg 3*10",
+    verify: (result) => {
+      const exercise = result.workouts[0].exercises[0];
+      expect(exercise.rawName).toBe("Bankdrücken");
+      expect(exercise.sets.map((s) => `${s.weightKg}x${s.reps}`)).toEqual([
+        "100x10",
+        "100x10",
+        "100x10",
+      ]);
+    },
+  },
+  {
+    // Real notes (2026-12): "101010" = three sets of 10, reps written joined.
+    name: "inline name + weight + joined per-set reps",
+    text: "12.03.2024\nBankdrücken 100 kg 101010",
+    verify: (result) => {
+      const exercise = result.workouts[0].exercises[0];
+      expect(exercise.rawName).toBe("Bankdrücken");
+      expect(exercise.sets.map((s) => s.reps)).toEqual([10, 10, 10]);
+      expect(exercise.sets.every((s) => s.weightKg === 100)).toBe(true);
+      expect(exercise.sets.some((s) => s.lowConfidence)).toBe(false);
+      expect(result.unmatchedLines).toEqual([]);
+    },
+  },
 ];
 
 describe("parser regressions", () => {

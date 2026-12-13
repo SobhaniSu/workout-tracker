@@ -9,6 +9,7 @@ import NextAuth from "next-auth";
 import type { Adapter } from "next-auth/adapters";
 import Resend from "next-auth/providers/resend";
 import { authConfig } from "./auth.config";
+import { isAllowedEmail } from "@/lib/allowlist";
 import { prisma } from "@/lib/prisma";
 
 const minimalAdapter: Adapter = {
@@ -67,8 +68,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     signIn({ user }) {
       // Single-user allowlist. Multi-user later: replace with a users-table
       // check — providers, sessions, and pages all stay as they are.
-      const allowed = process.env.AUTH_ALLOWED_EMAIL?.toLowerCase();
-      return Boolean(allowed && user.email?.toLowerCase() === allowed);
+      return isAllowedEmail(user.email, process.env.AUTH_ALLOWED_EMAIL);
     },
   },
 });

@@ -206,6 +206,29 @@ export function ImportFlow({ library }: { library: LibraryExerciseDTO[] }) {
           </p>
         )}
 
+        {preview.totals.workouts === 0 && (
+          <Card className="p-4">
+            <p className="flex items-center gap-2 text-sm font-semibold">
+              <TriangleAlert className="size-4 text-warning" />
+              No workout dates found
+            </p>
+            <p className="mt-1.5 text-sm leading-relaxed text-fg-muted">
+              Each workout has to start with a line that holds only its date,
+              for example <span className="text-fg">12.03.2024</span>,{" "}
+              <span className="text-fg">12.03.</span>,{" "}
+              <span className="text-fg">Montag, 12.03.2024</span> or{" "}
+              <span className="text-fg">12. März 2024</span>. Without one,
+              every line counts as unreadable. Your text starts with:
+            </p>
+            <pre className="mt-2 overflow-x-auto rounded-lg bg-bg px-3 py-2 font-mono text-xs leading-relaxed text-fg-muted">
+              {preview.unmatchedLines
+                .slice(0, 6)
+                .map((line) => line.text)
+                .join("\n")}
+            </pre>
+          </Card>
+        )}
+
         <div className="space-y-3">
           {preview.workouts.map((workout) => {
             const date = effectiveDate(workout);

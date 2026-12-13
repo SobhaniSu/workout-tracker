@@ -3,6 +3,10 @@
 // Registers the service worker and surfaces updates as a quiet, dismissible
 // toast. Philosophy: a new version never interrupts — it waits for the user
 // (or the next launch).
+//
+// Production only: in development, script chunks keep stable URLs, so the
+// worker's cache-first strategy would keep serving stale code after edits.
+// Development actively removes any worker left over from earlier sessions.
 import { RefreshCw } from "lucide-react";
 import { useEffect, useState } from "react";
 
@@ -11,6 +15,14 @@ export function ServiceWorkerRegister() {
 
   useEffect(() => {
     if (!("serviceWorker" in navigator)) return;
+    if (process.env.NODE_ENV !== "production") {
+      void navigator.serviceWorker
+        .getRegistrations()
+        .then((registrations) =>
+          Promise.all(registrations.map((registration) => registration.unregister())),
+        );
+      return;
+    }
     let reloading = false;
 
     void navigator.serviceWorker.register("/sw.js").then((registration) => {

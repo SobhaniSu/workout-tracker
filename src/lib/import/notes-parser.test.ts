@@ -1,5 +1,32 @@
 import { describe, expect, it } from "vitest";
-import { parseDateLine, parseNotesText, parseSetsLine } from "./notes-parser";
+import {
+  parseDateLine,
+  parseNotesText,
+  parseSetsLine,
+  splitJoinedReps,
+} from "./notes-parser";
+
+describe("splitJoinedReps", () => {
+  it("splits uniquely readable runs with certainty", () => {
+    expect(splitJoinedReps("101010")).toEqual({ reps: [10, 10, 10], ambiguous: false });
+    expect(splitJoinedReps("888")).toEqual({ reps: [8, 8, 8], ambiguous: false });
+    expect(splitJoinedReps("8765")).toEqual({ reps: [8, 7, 6, 5], ambiguous: false });
+    expect(splitJoinedReps("88")).toEqual({ reps: [8, 8], ambiguous: false });
+  });
+
+  it("prefers uniform, typical splits and flags them as ambiguous", () => {
+    // [12,12] vs [1,2,1,2]: both uniform, only [12,12] is a typical rep range.
+    expect(splitJoinedReps("1212")).toEqual({ reps: [12, 12], ambiguous: true });
+    // [12,10,8,6] vs [1,2,10,8,6]: neither uniform; the typical one wins.
+    expect(splitJoinedReps("121086")).toEqual({ reps: [12, 10, 8, 6], ambiguous: true });
+  });
+
+  it("rejects runs that can't be valid reps", () => {
+    expect(splitJoinedReps("1000")).toBeNull(); // zeros can't stand alone
+    expect(splitJoinedReps("9")).toBeNull(); // a single digit is not a run
+    expect(splitJoinedReps("99999999999999")).toBeNull(); // too long
+  });
+});
 
 const NOW = new Date(2026, 6, 8); // 8 Jul 2026
 const ctx = { now: NOW, lastYear: null };
@@ -81,6 +108,16 @@ describe("parseSetsLine", () => {
   it("flags the ambiguous zone as low confidence", () => {
     expect(parseSetsLine("10x10")![0].lowConfidence).toBe(true);
     expect(parseSetsLine("80x8")![0].lowConfidence).toBe(false);
+  });
+
+  it("reads a number after the weight as one set, a digit run as joined reps", () => {
+    expect(parseSetsLine("100 kg 12")!.map((s) => s.reps)).toEqual([12]);
+    expect(parseSetsLine("100 kg 101010")!.map((s) => s.reps)).toEqual([10, 10, 10]);
+    expect(parseSetsLine("82,5kg 1086")!.map((s) => `${s.weightKg}x${s.reps}`)).toEqual([
+      "82.5x10",
+      "82.5x8",
+      "82.5x6",
+    ]);
   });
 
   it("parses warm-up prefixes", () => {
