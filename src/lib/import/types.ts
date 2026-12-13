@@ -11,11 +11,15 @@ export type ParsedSet = {
   raw: string;
   /** Pattern was ambiguous (e.g. "10x10") — surfaced in the preview. */
   lowConfidence: boolean;
+  /** Weight is per side ("70kg ps"), kept as written. */
+  perSide?: boolean;
 };
 
 export type ParsedExercise = {
   rawName: string;
   sets: ParsedSet[];
+  /** Becomes the exercise's note in the workout ("per side"). */
+  notes: string | null;
   issues: string[];
 };
 
@@ -26,6 +30,8 @@ export type ParsedWorkout = {
   name: string | null;
   /** Where it took place, from the date line ("28.04.24 Push Kyoto"). */
   location: string | null;
+  /** Session length from the date line ("14.03.26 Pull 83min"). */
+  durationMin: number | null;
   exercises: ParsedExercise[];
   issues: string[];
 };

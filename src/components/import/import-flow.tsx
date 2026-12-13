@@ -6,7 +6,7 @@
 // Exercise names are matched once per distinct name (not per occurrence):
 // years of notes repeat the same ~50 names thousands of times. Mappings to
 // existing exercises can be remembered as aliases for future imports.
-import { CheckCircle2, FileUp, Loader2, MapPin, TriangleAlert } from "lucide-react";
+import { CheckCircle2, Clock, FileUp, Loader2, MapPin, TriangleAlert } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { Card } from "@/components/ui/card";
@@ -161,6 +161,7 @@ export function ImportFlow({ library }: { library: LibraryExerciseDTO[] }) {
         date: effectiveDate(w)!,
         name: w.name ?? "Workout",
         location: w.location,
+        durationMin: w.durationMin,
         force: w.status === "duplicate",
         exercises: w.exercises.map((e) => {
           const choice = choiceFor(e.rawName);
@@ -171,6 +172,7 @@ export function ImportFlow({ library }: { library: LibraryExerciseDTO[] }) {
                 : choice === "create"
                   ? ({ kind: "create", name: e.rawName } as const)
                   : ({ kind: "existing", exerciseId: choice.slice(3) } as const),
+            notes: e.notes,
             sets: e.sets.map((set) => ({
               type: set.type,
               weightKg: set.weightKg,
@@ -440,6 +442,12 @@ export function ImportFlow({ library }: { library: LibraryExerciseDTO[] }) {
                       {workout.location}
                     </span>
                   )}
+                  {workout.durationMin !== null && (
+                    <span className="inline-flex items-center gap-1 text-xs text-fg-subtle tabular-nums">
+                      <Clock className="size-3" aria-hidden="true" />
+                      {workout.durationMin} min
+                    </span>
+                  )}
                   <span
                     className={cn(
                       "ml-auto rounded-full px-2.5 py-0.5 text-xs font-medium",
@@ -470,6 +478,9 @@ export function ImportFlow({ library }: { library: LibraryExerciseDTO[] }) {
                       <p className="truncate">
                         <span className="font-medium text-fg">{exercise.rawName}</span>
                         <span className="text-fg-subtle"> → {choiceLabel(exercise.rawName)}</span>
+                        {exercise.notes && (
+                          <span className="ml-1.5 text-fg-subtle italic">({exercise.notes})</span>
+                        )}
                       </p>
                       <p className="truncate text-fg-muted tabular-nums">
                         {setsSummary(exercise.sets)}

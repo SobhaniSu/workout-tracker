@@ -250,6 +250,14 @@ From travel notes (1.1.5, verbatim fixture):
   like real sets (3–20 reps each: `10128` → 10, 12, 8), it is taken
   without a flag. A lone 21–60 without a set count (`100kg*32`) is read as
   joined (3, 2) and flagged, since it might be one long set.
+- **Duration on the date line** (1.1.6): `14.03.26 Pull  83min` →
+  `durationMin` 83, removed before the name/location split. Also `83 Min.`,
+  `1h`, `1h 20min`; hours are matched before minutes. Only standalone
+  tokens count, so dates and titles are never cut. Imported durations show
+  wherever logged ones do (timeline, workout list, workout page).
+- **Per-side weights** (1.1.6): `70kg ps 1199` (also `pro Seite`, `per
+  side`) keeps 70 kg as written, by the user's choice, and the workout's
+  exercise gets the note "per side".
 - **Suggestions**: word similarity is plural-insensitive (Dice), and
   grip/equipment words don't count against containment, so "Close Grip Lat
   Pulldowns" suggests Lat Pulldown, not Close-Grip Bench Press.

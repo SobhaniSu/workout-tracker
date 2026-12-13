@@ -35,6 +35,7 @@ const commitSchema = z.object({
         date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
         name: z.string().trim().min(1).max(80),
         location: z.string().trim().max(80).nullable().optional(),
+        durationMin: z.number().int().min(1).max(600).nullable().optional(),
         force: z.boolean(),
         exercises: z
           .array(
@@ -44,6 +45,7 @@ const commitSchema = z.object({
                 z.object({ kind: z.literal("create"), name: z.string().trim().min(1).max(80) }),
                 z.object({ kind: z.literal("skip") }),
               ]),
+              notes: z.string().trim().max(200).nullable().optional(),
               sets: z
                 .array(
                   z.object({

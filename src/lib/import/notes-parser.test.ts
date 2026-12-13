@@ -12,16 +12,35 @@ describe("parseDateHeader", () => {
   const ctx = { now: new Date(2026, 11, 13), lastYear: null };
 
   it("reads a dotted date with the title attached or spaced", () => {
-    expect(parseDateHeader("11.11.23Push", ctx)).toEqual({ date: "2023-11-11", title: "Push" });
-    expect(parseDateHeader("13.11.23 Beine ", ctx)).toEqual({ date: "2023-11-13", title: "Beine" });
-    expect(parseDateHeader("12.03.2024 Oberkörper", ctx)).toEqual({
+    expect(parseDateHeader("11.11.23Push", ctx)).toMatchObject({ date: "2023-11-11", title: "Push" });
+    expect(parseDateHeader("13.11.23 Beine ", ctx)).toMatchObject({ date: "2023-11-13", title: "Beine" });
+    expect(parseDateHeader("12.03.2024 Oberkörper", ctx)).toMatchObject({
       date: "2024-03-12",
       title: "Oberkörper",
     });
   });
 
   it("still reads date-only lines, without a title", () => {
-    expect(parseDateHeader("12.03.2024", ctx)).toEqual({ date: "2024-03-12", title: null });
+    expect(parseDateHeader("12.03.2024", ctx)).toMatchObject({ date: "2024-03-12", title: null });
+  });
+
+  it("reads a duration on the date line and removes it from the title", () => {
+    expect(parseDateHeader("14.03.26 Pull  83min ", ctx)).toEqual({
+      date: "2026-03-14",
+      title: "Pull",
+      durationMin: 83,
+    });
+    expect(parseDateHeader("28.04.24 Push Kyoto 75 Min.", ctx)).toEqual({
+      date: "2024-04-28",
+      title: "Push Kyoto",
+      durationMin: 75,
+    });
+    expect(parseDateHeader("14.03.26 1h 20min", ctx)).toEqual({
+      date: "2026-03-14",
+      title: null,
+      durationMin: 80,
+    });
+    expect(parseDateHeader("14.03.26 Legs", ctx)).toMatchObject({ durationMin: null });
   });
 
   it("never mistakes a set line for a date header", () => {

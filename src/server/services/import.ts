@@ -69,6 +69,7 @@ export async function prepareImport(text: string): Promise<ImportPreviewDTO> {
         matchedVia: result.exerciseId ? result.via : null,
         suggestion: result.exerciseId ? null : result.suggestion,
         sets: exercise.sets,
+        notes: exercise.notes,
         issues: exercise.issues,
       };
     });
@@ -87,6 +88,7 @@ export async function prepareImport(text: string): Promise<ImportPreviewDTO> {
       rawDate: workout.rawDate,
       name: workout.name,
       location: workout.location,
+      durationMin: workout.durationMin,
       status,
       issues,
       exercises: exerciseDTOs,
@@ -115,6 +117,7 @@ export type CommitWorkout = {
   date: string;
   name: string;
   location?: string | null;
+  durationMin?: number | null;
   /** Import even though a workout already exists on this date. */
   force: boolean;
   exercises: {
@@ -122,6 +125,7 @@ export type CommitWorkout = {
       | { kind: "existing"; exerciseId: string }
       | { kind: "create"; name: string }
       | { kind: "skip" };
+    notes?: string | null;
     sets: { type: "WORKING" | "WARMUP"; weightKg: number | null; reps: number }[];
   }[];
 };
@@ -180,12 +184,13 @@ export async function commitImport(
 
     const entries: {
       exerciseId: string;
+      notes: string | null;
       sets: CommitWorkout["exercises"][number]["sets"];
     }[] = [];
     for (const exercise of workout.exercises) {
       const exerciseId = await resolveExerciseId(exercise.resolution);
       if (exerciseId === null || exercise.sets.length === 0) continue;
-      entries.push({ exerciseId, sets: exercise.sets });
+      entries.push({ exerciseId, notes: exercise.notes || null, sets: exercise.sets });
       affectedExerciseIds.add(exerciseId);
     }
     if (entries.length === 0) {
@@ -199,6 +204,7 @@ export async function commitImport(
         userId: user.id,
         name: workout.name,
         location: workout.location || null,
+        durationMin: workout.durationMin ?? null,
         date,
         completedAt: date,
         importBatchId: batchId,
@@ -206,6 +212,7 @@ export async function commitImport(
           create: entries.map((entry, order) => ({
             exerciseId: entry.exerciseId,
             order,
+            notes: entry.notes,
             sets: {
               create: entry.sets.map((set, setOrder) => ({
                 order: setOrder,

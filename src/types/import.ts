@@ -15,6 +15,7 @@ export type ImportExerciseDTO = {
   matchedVia: "name" | "alias" | null;
   suggestion: { id: string; name: string } | null;
   sets: ImportSetDTO[];
+  notes: string | null;
   issues: string[];
 };
 
@@ -26,6 +27,7 @@ export type ImportWorkoutDTO = {
   rawDate: string;
   name: string | null;
   location: string | null;
+  durationMin: number | null;
   status: ImportWorkoutStatus;
   issues: string[];
   exercises: ImportExerciseDTO[];

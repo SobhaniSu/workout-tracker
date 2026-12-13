@@ -252,6 +252,34 @@ Dips 1413`,
     },
   },
   {
+    // Real timed notes (2026-12-13), verbatim: duration on the date line,
+    // "ps" (pro Seite) marking a per-side weight on a plate-loaded machine.
+    name: "timed workout with a per-side weight",
+    text: `14.03.26 Pull  83min
+Tbar row 80kg 889
+Lat pulldowns 100kg 898
+Machine rows 70kg ps 1199
+Reverse butterfly 85kg 11109
+Incline biceps curls 24kg 766`,
+    verify: (result) => {
+      const fmt = (sets: { weightKg: number | null; reps: number }[]) =>
+        sets.map((s) => `${s.weightKg ?? "BW"}x${s.reps}`).join(" ");
+      expect(result.unmatchedLines).toEqual([]);
+      const [pull] = result.workouts;
+      expect([pull.date, pull.name, pull.location, pull.durationMin]).toEqual([
+        "2026-03-14", "Pull", null, 83,
+      ]);
+      expect(pull.exercises.map((e) => [e.rawName, fmt(e.sets), e.notes])).toEqual([
+        ["Tbar row", "80x8 80x8 80x9", null],
+        ["Lat pulldowns", "100x8 100x9 100x8", null],
+        ["Machine rows", "70x11 70x9 70x9", "per side"], // kept as written
+        ["Reverse butterfly", "85x11 85x10 85x9", null],
+        ["Incline biceps curls", "24x7 24x6 24x6", null],
+      ]);
+      expect(pull.exercises.flatMap((e) => e.sets).some((s) => s.lowConfidence)).toBe(false);
+    },
+  },
+  {
     // Same import: a value the commit would reject must surface in the
     // preview as an unreadable line, never as sets.
     name: "values outside the import limits are unreadable, not imported",

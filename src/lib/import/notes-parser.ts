@@ -13,6 +13,10 @@
 //   digit run is joined per-set reps ("100 kg 101010" = 10, 10, 10); see
 //   splitJoinedReps for how ambiguous runs are resolved and flagged.
 // - Lines starting with w/wu/warmup/aufwärmen parse as warm-up sets.
+// - A date line may carry the session's duration ("14.03.26 Pull 83min")
+//   and, after the name, its location ("28.04.24 Push Kyoto").
+// - "ps" / "pro Seite" / "per side" marks per-side weights: kept as written,
+//   noted on the exercise.
 import { IMPORT_LIMITS } from "./limits";
 import { splitWorkoutTitle } from "./workout-title";
 import type {
@@ -102,18 +106,48 @@ export function parseDateLine(
 /** "11.11.23Push", "13.11.23 Beine", "12.03. Pull": a dotted date, then a digit-free title. */
 const DATE_WITH_TITLE = /^(\d{1,2})\.(\d{1,2})\.(\d{4}|\d{2})?\s*([^\d\s][^\d]*)$/;
 
+/** "83min", "83 Min.", "90 minutes" — a standalone minutes token. */
+const DURATION_MINUTES = /(?:^|\s)(\d{1,3})\s*(?:min|mins|minuten|minutes)\.?(?=\s|$)/i;
+/** "1h", "1h20", "1h 20min", "1 h 20 min". */
+const DURATION_HOURS =
+  /(?:^|\s)(\d{1,2})\s*h(?:\s*(\d{1,2})\s*(?:min|mins|minuten|minutes)?\.?)?(?=\s|$)/i;
+const MAX_DURATION_MIN = 600;
+
+/**
+ * Pulls a session duration out of a date line ("14.03.26 Pull  83min"),
+ * returning the line without it. Only standalone tokens count, so a date
+ * or a title is never cut into.
+ */
+export function extractDuration(text: string): { rest: string; durationMin: number | null } {
+  // Hours first: "1h 20min" must not be read as 20 minutes.
+  for (const pattern of [DURATION_HOURS, DURATION_MINUTES]) {
+    const match = pattern.exec(text);
+    if (!match) continue;
+    const minutes =
+      pattern === DURATION_MINUTES ? +match[1] : +match[1] * 60 + (match[2] ? +match[2] : 0);
+    if (minutes < 1 || minutes > MAX_DURATION_MIN) return { rest: text, durationMin: null };
+    const rest = (text.slice(0, match.index) + " " + text.slice(match.index + match[0].length))
+      .replace(/\s+/g, " ")
+      .trim();
+    return { rest, durationMin: minutes };
+  }
+  return { rest: text, durationMin: null };
+}
+
 /**
  * A line that starts a workout: either a date on its own, or a dotted date
  * followed directly by the workout's name. The title may not contain digits,
- * so a set line can never be mistaken for a date header.
+ * so a set line can never be mistaken for a date header. A duration token
+ * on the line is read first and removed ("14.03.26 Pull 83min").
  */
 export function parseDateHeader(
   line: string,
   context: { now: Date; lastYear: number | null },
-): { date: string; title: string | null } | null {
-  const whole = parseDateLine(line, context);
-  if (whole !== null) return { date: whole, title: null };
-  const text = line.trim().replace(WEEKDAY_PREFIX, "").trim();
+): { date: string; title: string | null; durationMin: number | null } | null {
+  const { rest, durationMin } = extractDuration(line.trim());
+  const whole = parseDateLine(rest, context);
+  if (whole !== null) return { date: whole, title: null, durationMin };
+  const text = rest.replace(WEEKDAY_PREFIX, "").trim();
   const match = DATE_WITH_TITLE.exec(text);
   if (!match) return null;
   const day = +match[1];
@@ -122,7 +156,11 @@ export function parseDateHeader(
   const date = toIso(year, month, day);
   if (date === null) return null;
   const title = match[4].trim();
-  return { date, title: title.length > 0 && title.length <= 80 ? title : null };
+  return {
+    date,
+    title: title.length > 0 && title.length <= 80 ? title : null,
+    durationMin,
+  };
 }
 
 // ── Set-line parsing ──────────────────────────────────────────────────
@@ -290,9 +328,15 @@ const inLimits = (s: ParsedSet) =>
  * the preview reports the line instead of offering sets the commit rejects.
  */
 export function parseSetsLine(rawLine: string): ParsedSet[] | null {
-  const sets = readSetsLine(rawLine);
-  return sets && sets.length > 0 && sets.every(inLimits) ? sets : null;
+  const perSide = PER_SIDE.test(rawLine);
+  const sets = readSetsLine(perSide ? rawLine.replace(PER_SIDE, " ") : rawLine);
+  if (!sets || sets.length === 0 || !sets.every(inLimits)) return null;
+  const raw = rawLine.trim();
+  return perSide ? sets.map((s) => ({ ...s, raw, perSide: true })) : sets;
 }
+
+/** "70kg ps 1199": the weight is per side (pro Seite). Kept as written. */
+const PER_SIDE = /(?:^|\s)(?:ps|p\.s\.|pro seite|per side)(?=\s|$)/i;
 
 function readSetsLine(rawLine: string): ParsedSet[] | null {
   let type: ParsedSetType = "WORKING";
@@ -514,6 +558,7 @@ export function parseNotesText(
         rawDate: line,
         name: title.name,
         location: title.location,
+        durationMin: header.durationMin,
         exercises: [],
         issues: [],
       };
@@ -544,7 +589,7 @@ export function parseNotesText(
       const rawName = inline[1].replace(/[:\-]\s*$/, "").trim();
       const inlineSets = parseSetsLine(inline[2]);
       if (inlineSets) {
-        currentExercise = { rawName, sets: inlineSets, issues: [] };
+        currentExercise = { rawName, sets: inlineSets, notes: null, issues: [] };
         current.exercises.push(currentExercise);
         continue;
       }
@@ -576,7 +621,7 @@ export function parseNotesText(
         current.name = name;
         continue;
       }
-      currentExercise = { rawName: name, sets: [], issues: [] };
+      currentExercise = { rawName: name, sets: [], notes: null, issues: [] };
       current.exercises.push(currentExercise);
       continue;
     }
@@ -598,6 +643,7 @@ export function parseNotesText(
         workout.issues.push(`No sets found for “${exercise.rawName}”`);
         return false;
       }
+      if (exercise.sets.some((set) => set.perSide)) exercise.notes = "per side";
       return true;
     });
   }
