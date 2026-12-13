@@ -108,6 +108,9 @@ new Neon DB → set env → `npx prisma migrate deploy` →
 | First request of the day is slow (~1 s) | Neon free-tier autosuspend cold start — expected; paid tier removes it |
 | Stale UI after deploy | Old service worker still active — reload via the update toast, or twice |
 | `AUTH_DISABLED` seems ignored | By design: it only works in development builds |
+| `db:check` works but `next dev` says "URL must start with postgresql://" | A `.env.local` exists. Next.js reads it *before* `.env`; the Prisma CLI reads only `.env`. Fill it with real values or delete it |
+| "Not signed in." errors / 401 from export with a valid-looking session | The session email has no matching `User.email` row. The first magic-link sign-in links it; check `AUTH_ALLOWED_EMAIL` matches |
+| Vercel asks for a Vercel login before the app's own sign-in | Vercel Deployment Protection is on for the production domain. Turn it off for production (Project → Settings → Deployment Protection) to install the PWA; the app's own auth protects it |
 
 ## Infrastructure cost analysis (2026 pricing)
 

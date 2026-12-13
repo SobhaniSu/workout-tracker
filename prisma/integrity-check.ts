@@ -2,9 +2,10 @@
 // Exit code 1 on any FAIL-level issue so it can gate scripts/CI.
 import { prisma } from "../src/lib/prisma";
 import { runIntegrityChecks } from "../src/server/services/integrity";
+import { runAsSystem } from "../src/server/services/user";
 
 async function main() {
-  const report = await runIntegrityChecks();
+  const report = await runAsSystem(() => runIntegrityChecks());
   const { counts } = report;
   console.log(
     `Integrity check @ ${report.checkedAt}\n` +

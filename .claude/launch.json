@@ -3,9 +3,10 @@
   "configurations": [
     {
       "name": "dev",
-      "runtimeExecutable": "npm",
-      "runtimeArgs": ["run", "dev"],
-      "port": 3000
+      "runtimeExecutable": "/Users/surensobhanitehrani/Downloads/workout-tracker/node_modules/.bin/next",
+      "runtimeArgs": ["dev", "/Users/surensobhanitehrani/Downloads/workout-tracker"],
+      "port": 3000,
+      "autoPort": true
     }
   ]
 }

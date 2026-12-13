@@ -1,21 +1,19 @@
-// Next 16 proxy (formerly middleware): gates every page and API route behind
-// authentication. Uses the edge-safe auth config — no Prisma at the edge.
+// Next 16 proxy (formerly middleware): an optimistic first gate that
+// redirects signed-out visitors to /signin. It is NOT the security
+// boundary. Every data access re-verifies the session in getOwnerUser()
+// (src/server/services/user.ts). Edge-safe: no Prisma here.
 import NextAuth from "next-auth";
+import { isAuthBypassed } from "@/lib/auth-mode";
 import { authConfig } from "./auth.config";
 
 const { auth } = NextAuth(authConfig);
 
 export default auth((request) => {
-  // Local development escape hatch — refuses to engage in production.
-  if (
-    process.env.AUTH_DISABLED === "1" &&
-    process.env.NODE_ENV !== "production"
-  ) {
-    return;
-  }
-  if (!request.auth && request.nextUrl.pathname !== "/signin") {
-    const signInUrl = new URL("/signin", request.nextUrl);
-    return Response.redirect(signInUrl);
+  if (isAuthBypassed()) return;
+  // Require an actual user, not merely a populated auth object: a broken
+  // config can surface as an auth object carrying an error.
+  if (!request.auth?.user && request.nextUrl.pathname !== "/signin") {
+    return Response.redirect(new URL("/signin", request.nextUrl));
   }
 });
 

@@ -283,6 +283,36 @@ at ~1,000+ workouts move to month-windowed queries; `getInsightFeed`'s 90-day
 in-memory pass and the import commit's sequential creates are the next
 candidates. Nothing is worth optimizing at current or near-term scale.
 
+## Authorization (v1.1.1)
+
+Two layers, following the Next.js authentication guide:
+
+1. **`src/proxy.ts`**: an optimistic gate that only checks the session
+   cookie and redirects signed-out visitors to `/signin`. It requires
+   `auth.user`, not just a truthy auth object, so a misconfigured Auth.js
+   fails closed (verified with `AUTH_SECRET` missing).
+2. **`getOwnerUser()` in `server/services/user.ts`**: the actual security
+   boundary. Every service resolves the acting user here: a valid session
+   email must match a `User` row, otherwise it throws `UnauthorizedError`
+   (server actions return it as an error result, export routes answer 401).
+   Memoized per render with React `cache`.
+
+The only ways past layer 2 are the development bypass (`AUTH_DISABLED=1`,
+inert in production builds; shared helper `lib/auth-mode.ts`) and
+`runAsSystem()`, an `AsyncLocalStorage` context used by trusted local
+scripts (`db:check`, `db:restore`) that is unreachable from HTTP. Both are
+covered by `user.test.ts`.
+
+Security headers (frame-ancestors, nosniff, referrer and permissions
+policy, HSTS) are set for all routes in `next.config.ts`. A full CSP is
+still deferred.
+
+**Accepted residual advisories (2026-12):** 4 "high" findings remain in
+`npm audit`, all inside the Prisma CLI's config loader (`@prisma/config` →
+`effect`, `deepmerge-ts`). They run only at build/migrate time against our
+own config, never on a request path. The real fix is Prisma 7, which needs
+Node ≥ 20.19 (see "Known environment constraints").
+
 ## Accessibility
 
 Reviewed: global `:focus-visible` ring; sheets are `role=dialog` with

@@ -9,6 +9,7 @@ import { readFileSync } from "node:fs";
 import { prisma } from "../src/lib/prisma";
 import { recomputePRsForExercises } from "../src/server/services/prs";
 import { runIntegrityChecks } from "../src/server/services/integrity";
+import { runAsSystem } from "../src/server/services/user";
 import type { EquipmentType, ExerciseCategory, MuscleGroup, MuscleRole, SetType } from "@prisma/client";
 
 type Archive = {
@@ -235,7 +236,7 @@ async function main() {
   );
 
   // 7. Prove it.
-  const report = await runIntegrityChecks();
+  const report = await runAsSystem(() => runIntegrityChecks());
   if (report.issues.length === 0) {
     console.log("Integrity audit: ✓ all checks passed.");
   } else {
