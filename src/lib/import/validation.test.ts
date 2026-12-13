@@ -8,6 +8,7 @@ const workout = (overrides: Partial<ParsedWorkout>): ParsedWorkout => ({
   date: "2023-03-12",
   rawDate: "12.03.2023",
   name: null,
+  location: null,
   exercises: [
     {
       rawName: "Bench",

@@ -6,7 +6,7 @@
 // Exercise names are matched once per distinct name (not per occurrence):
 // years of notes repeat the same ~50 names thousands of times. Mappings to
 // existing exercises can be remembered as aliases for future imports.
-import { CheckCircle2, FileUp, Loader2, TriangleAlert } from "lucide-react";
+import { CheckCircle2, FileUp, Loader2, MapPin, TriangleAlert } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { Card } from "@/components/ui/card";
@@ -160,6 +160,7 @@ export function ImportFlow({ library }: { library: LibraryExerciseDTO[] }) {
       .map((w) => ({
         date: effectiveDate(w)!,
         name: w.name ?? "Workout",
+        location: w.location,
         force: w.status === "duplicate",
         exercises: w.exercises.map((e) => {
           const choice = choiceFor(e.rawName);
@@ -433,6 +434,12 @@ export function ImportFlow({ library }: { library: LibraryExerciseDTO[] }) {
                   <span className="text-sm text-fg-muted">
                     {workout.name ?? "Workout"}
                   </span>
+                  {workout.location && (
+                    <span className="inline-flex items-center gap-1 text-xs text-fg-subtle">
+                      <MapPin className="size-3" aria-hidden="true" />
+                      {workout.location}
+                    </span>
+                  )}
                   <span
                     className={cn(
                       "ml-auto rounded-full px-2.5 py-0.5 text-xs font-medium",

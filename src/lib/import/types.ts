@@ -24,6 +24,8 @@ export type ParsedWorkout = {
   date: string | null;
   rawDate: string;
   name: string | null;
+  /** Where it took place, from the date line ("28.04.24 Push Kyoto"). */
+  location: string | null;
   exercises: ParsedExercise[];
   issues: string[];
 };

@@ -3,7 +3,7 @@
 // Month-grouped training journal. Renders a union of event kinds — new kinds
 // (body metrics, photos, goals) become new cases in EventCard, nothing else
 // changes. Long histories collapse behind "Show earlier months".
-import { Trophy } from "lucide-react";
+import { MapPin, Trophy } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { Badge } from "@/components/ui/badge";
@@ -39,6 +39,12 @@ function WorkoutEvent({ event }: { event: TimelineEventDTO }) {
           {plural(event.exerciseCount, "exercise")} · {plural(event.setCount, "set")}
           {event.durationMin ? ` · ${event.durationMin} min` : ""}
         </span>
+        {event.location && (
+          <span className="mt-1 flex items-center gap-1 text-xs text-fg-subtle">
+            <MapPin className="size-3 shrink-0" aria-hidden="true" />
+            <span className="truncate">{event.location}</span>
+          </span>
+        )}
         {event.prs.length > 0 && (
           <span className="mt-2 flex flex-wrap gap-1.5">
             {event.prs.slice(0, 3).map((pr, index) => (

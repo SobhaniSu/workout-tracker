@@ -657,6 +657,7 @@ export async function getTimeline(): Promise<TimelineMonthDTO[]> {
       id: workout.id,
       date: workout.date.toISOString(),
       name: workout.name,
+      location: workout.location,
       durationMin: workout.durationMin,
       exerciseCount: workout.exercises.length,
       setCount: sets.length,

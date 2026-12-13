@@ -25,6 +25,7 @@ export type ImportWorkoutDTO = {
   date: string | null;
   rawDate: string;
   name: string | null;
+  location: string | null;
   status: ImportWorkoutStatus;
   issues: string[];
   exercises: ImportExerciseDTO[];

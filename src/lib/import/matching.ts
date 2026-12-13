@@ -36,6 +36,9 @@ export function compactName(raw: string): string {
   return normalizeName(raw).replace(/\s+/g, "");
 }
 
+const singularWord = (word: string) =>
+  word.length >= 3 && word.endsWith("s") ? word.slice(0, -1) : word;
+
 /**
  * Plural-tolerant key: drops a trailing "s" from each word before
  * compacting, so "Chin Ups" = "Chin-Up" and "Face Pulls" = "Face Pull".
@@ -43,22 +46,35 @@ export function compactName(raw: string): string {
  * still compare equal to themselves.
  */
 export function singularName(raw: string): string {
-  return normalizeName(raw)
-    .split(" ")
-    .map((word) => (word.length >= 3 && word.endsWith("s") ? word.slice(0, -1) : word))
-    .join("");
+  return normalizeName(raw).split(" ").map(singularWord).join("");
 }
 
 function tokens(text: string): Set<string> {
-  return new Set(text.split(" ").filter(Boolean));
+  return new Set(text.split(" ").filter(Boolean).map(singularWord));
 }
 
+/** Words that describe a variant (grip, equipment, side), not the exercise. */
+const VARIANT_WORDS = new Set([
+  "close", "wide", "narrow", "neutral", "grip", "one", "arm", "single",
+  "db", "dumbbell", "kh", "kurzhantel", "bb", "lh", "barbell", "langhantel",
+  "cable", "kabel", "machine", "maschine", "smith",
+]);
+
+function meaningfulWords(text: string): number {
+  return [...tokens(text)].filter((word) => !VARIANT_WORDS.has(word)).length || 1;
+}
+
+/**
+ * Dice similarity of the word sets (plural-insensitive): shared words count
+ * against both names' lengths, so "Close Grip Lat Pulldowns" is closer to
+ * "Lat Pulldown" (2 of 4 + 2) than to "Close-Grip Bench Press" (2 of 4 + 4).
+ */
 function tokenOverlap(a: string, b: string): number {
   const tokensA = tokens(a);
   const tokensB = tokens(b);
   let shared = 0;
   for (const token of tokensA) if (tokensB.has(token)) shared += 1;
-  return shared / Math.max(tokensA.size, tokensB.size);
+  return (2 * shared) / (tokensA.size + tokensB.size);
 }
 
 type Hit = { id: string; via: "name" | "alias" };
@@ -104,9 +120,11 @@ export function buildMatcher(catalog: CatalogExercise[]) {
           // Containment counts less when the longer name has extra words:
           // "Reverse Butterfly" contains "Butterfly" (Pec Deck), but the
           // extra "Reverse" is exactly what makes it a different exercise.
-          const shorter = Math.min(tokens(candidate).size, tokens(normalized).size);
-          const longer = Math.max(tokens(candidate).size, tokens(normalized).size);
-          score = 0.75 * (shorter / longer);
+          // Grip/equipment words only describe a variant and don't count:
+          // "Close Grip Lat Pulldowns" is still a Lat Pulldown.
+          const a = meaningfulWords(candidate);
+          const b = meaningfulWords(normalized);
+          score = 0.75 * (Math.min(a, b) / Math.max(a, b));
         } else {
           score = tokenOverlap(normalized, candidate);
         }

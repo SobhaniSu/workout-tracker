@@ -14,6 +14,7 @@
 //   splitJoinedReps for how ambiguous runs are resolved and flagged.
 // - Lines starting with w/wu/warmup/aufwärmen parse as warm-up sets.
 import { IMPORT_LIMITS } from "./limits";
+import { splitWorkoutTitle } from "./workout-title";
 import type {
   ParsedExercise,
   ParsedSet,
@@ -121,7 +122,7 @@ export function parseDateHeader(
   const date = toIso(year, month, day);
   if (date === null) return null;
   const title = match[4].trim();
-  return { date, title: title.length > 0 && title.length <= 40 ? title : null };
+  return { date, title: title.length > 0 && title.length <= 80 ? title : null };
 }
 
 // ── Set-line parsing ──────────────────────────────────────────────────
@@ -135,14 +136,26 @@ function normalizeDecimals(text: string): string {
   );
 }
 
+const KG_PER_LB = 0.45359237;
+
+/** "150lbs" / "150 lb" → "68kg" (to 0.1 kg): weights are stored in kg. */
+function poundsToKg(text: string): string {
+  return text.replace(/(\d+(?:[.,]\d+)?)\s*(?:lbs?|pfund)(?![a-z])/g, (_, value: string) => {
+    const kg = Math.round(Number(value.replace(",", ".")) * KG_PER_LB * 10) / 10;
+    return `${kg}kg`;
+  });
+}
+
 function normalizeSetText(text: string): string {
   return normalizeDecimals(
-    text
-      .toLowerCase()
-      .replace(/[×*]/g, "x")
-      .replace(/\(.*?\)/g, " ")
-      .replace(/\s+/g, " ")
-      .trim(),
+    poundsToKg(
+      text
+        .toLowerCase()
+        .replace(/[×*]/g, "x")
+        .replace(/\(.*?\)/g, " ")
+        .replace(/\s+/g, " ")
+        .trim(),
+    ),
   );
 }
 
@@ -163,6 +176,8 @@ function repsList(text: string): number[] | null {
 const MAX_JOINED_REPS = 30;
 /** Upper bound for a single set written as its own number ("100 kg 12"). */
 const MAX_SINGLE_SET_REPS = 60;
+/** Above this, a lone number without a set count might be joined reps. */
+const PLAIN_REPS_MAX = 20;
 
 /** Most sets one "count × reps" group may expand to ("3x8" → 3 sets). */
 const MAX_GROUP_SETS = 10;
@@ -211,9 +226,13 @@ export function splitJoinedReps(
   );
   if (cuts.length === 0) return null;
   const typicalCut = (cut: number[]) => cut.every((v) => v >= 3 && v <= 20);
-  // A unique cut is certain only if it also looks like real sets: "3x1210"
-  // cuts uniquely into 1, 2, 10, which is more likely a typo.
-  if (cuts.length === 1) return { reps: cuts[0], ambiguous: !typicalCut(cuts[0]) };
+  // A unique cut is certain unless it contains a single rep: "3x1210" cuts
+  // only into 1, 2, 10, which is more likely a typo.
+  if (cuts.length === 1) return { reps: cuts[0], ambiguous: cuts[0].includes(1) };
+  // Several cuts, but only one looks like real sets ("10128" → 10, 12, 8
+  // rather than 10, 1, 2, 8): that one is meant.
+  const typicalCuts = cuts.filter(typicalCut);
+  if (typicalCuts.length === 1) return { reps: typicalCuts[0], ambiguous: false };
   const width = (n: number) => String(n).length;
   const uniform = cuts.filter((cut) => cut.every((v) => width(v) === width(cut[0])));
   const pool = uniform.length > 0 ? uniform : cuts;
@@ -243,6 +262,13 @@ function readReps(token: string, count: number | null): RepsReading | null {
   const value = Number(token);
   if (value < 1) return null;
   const every = (reps: number) => Array.from({ length: count ?? 1 }, () => reps);
+  // Without a set count, 21–60 is one long set or two joined ones
+  // ("100kg*32" = 3 then 2 in joined-reps notes): split if possible, and
+  // either way mark it for a check.
+  if (count === null && value > PLAIN_REPS_MAX && value <= MAX_SINGLE_SET_REPS) {
+    const split = splitJoinedReps(token);
+    return { reps: split ? split.reps : [value], lowConfidence: true };
+  }
   if (value <= MAX_SINGLE_SET_REPS) return { reps: every(value), lowConfidence: false };
   if (count !== 1) {
     const split = splitJoinedReps(token, count ?? undefined);
@@ -379,12 +405,14 @@ export function distributeReps(sets: number, average: number): number[] | null {
 
 /**
  * Multi-group lines written as "weight, then the work done with it":
- *   "90kgx6x2 100kgx3x2"  weight × reps × sets (× sets optional: "95kgx6")
- *   "140kg 3x5,33"        weight, then sets × average reps
- *   "3x10,66"             sets × average reps, bodyweight
- *   "120kgx555", "3x655"  joined per-set reps, as everywhere (readReps)
- * Strict: every token must fit one of these shapes, otherwise the line is
- * left unread rather than partly guessed.
+ *   "90kgx6x2 100kgx3x2"   weight × reps × sets (× sets optional: "95kgx6")
+ *   "140kg 3x5,33"         weight, then sets × average reps
+ *   "26kg 66 16kg 8"       weight, then (joined) reps: 26 × 6, 6; 16 × 8
+ *   "45kg10"               weight and reps written together
+ *   "3x10,66", "10 10"     no weight: bodyweight (or unrecorded) sets
+ * A weight applies to everything after it until the next weight. Strict:
+ * every token must fit one of these shapes and every weight needs reps,
+ * otherwise the line is left unread rather than partly guessed.
  */
 function parseSetGroups(
   text: string,
@@ -396,24 +424,26 @@ function parseSetGroups(
     .split(/\s+/)
     .filter(Boolean);
   const sets: ParsedSet[] = [];
-  let pendingWeight: number | null = null;
+  let weight: number | null = null;
+  let weightUsed = true;
+
+  const add = (reading: RepsReading | null) => {
+    if (!reading) return false;
+    for (const r of reading.reps) sets.push(set(weight, r, raw, type, reading.lowConfidence));
+    weightUsed = true;
+    return true;
+  };
 
   for (const token of tokens) {
-    const weighted = /^(\d+(?:[.,]\d+)?)kg(?:x(\d{1,12})(?:x(\d{1,2}))?)?$/.exec(token);
+    const weighted = /^(\d+(?:[.,]\d+)?)kg(?:x?(\d{1,12})(?:x(\d{1,2}))?)?$/.exec(token);
     if (weighted) {
-      if (pendingWeight !== null) return null; // two weights in a row: ambiguous
-      const weight = Number(weighted[1].replace(",", "."));
-      if (weighted[2] === undefined) {
-        pendingWeight = weight;
-        continue;
-      }
+      if (!weightUsed) return null; // two weights in a row: ambiguous
+      weight = Number(weighted[1].replace(",", "."));
+      weightUsed = false;
+      if (weighted[2] === undefined) continue;
       const count = weighted[3] === undefined ? null : Number(weighted[3]);
       if (count !== null && (count < 1 || count > MAX_GROUP_SETS)) return null;
-      const reading = readReps(weighted[2], count);
-      if (!reading) return null;
-      for (const r of reading.reps) {
-        sets.push(set(weight, r, raw, type, reading.lowConfidence));
-      }
+      if (!add(readReps(weighted[2], count))) return null;
       continue;
     }
 
@@ -421,19 +451,19 @@ function parseSetGroups(
     if (work) {
       const count = Number(work[1]);
       if (count < 1 || count > MAX_GROUP_SETS) return null;
-      const reading = readReps(work[2], count);
-      if (!reading) return null;
-      for (const r of reading.reps) {
-        sets.push(set(pendingWeight, r, raw, type, reading.lowConfidence));
-      }
-      pendingWeight = null;
+      if (!add(readReps(work[2], count))) return null;
+      continue;
+    }
+
+    if (/^\d{1,12}$/.test(token)) {
+      if (!add(readReps(token, null))) return null;
       continue;
     }
 
     return null;
   }
 
-  if (pendingWeight !== null || sets.length === 0) return null;
+  if (!weightUsed || sets.length === 0) return null;
   return sets;
 }
 
@@ -477,10 +507,13 @@ export function parseNotesText(
     const header = parseDateHeader(line, { now, lastYear });
     if (header !== null) {
       lastYear = +header.date.slice(0, 4);
+      // "28.04.24 Push Kyoto" → name "Push", location "Kyoto".
+      const title = splitWorkoutTitle(header.title ?? "");
       current = {
         date: header.date,
         rawDate: line,
-        name: header.title,
+        name: title.name,
+        location: title.location,
         exercises: [],
         issues: [],
       };

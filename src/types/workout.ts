@@ -35,6 +35,7 @@ export type EntryDTO = {
 export type ActiveWorkoutDTO = {
   id: string;
   name: string;
+  location: string | null;
   startedAt: string;
   notes: string | null;
   completed: boolean;
@@ -45,6 +46,7 @@ export type ActiveWorkoutDTO = {
 export type HistoryItemDTO = {
   id: string;
   name: string;
+  location: string | null;
   date: string;
   durationMin: number | null;
   exerciseCount: number;

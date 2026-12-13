@@ -74,6 +74,14 @@ describe("buildMatcher", () => {
     expect(result.suggestion).toMatchObject({ id: "rear" });
   });
 
+  it("suggests by shared words regardless of plurals, relative to both lengths", () => {
+    const m = buildMatcher([
+      { id: "cgbp", name: "Close-Grip Bench Press", aliases: [] },
+      { id: "lat", name: "Lat Pulldown", aliases: [] },
+    ]);
+    expect(m("Close Grip Lat Pulldowns").suggestion).toMatchObject({ id: "lat" });
+  });
+
   it("matches names that differ only in spacing or hyphens", () => {
     const tbar = buildMatcher([{ id: "tbar", name: "T-Bar Row", aliases: [] }]);
     expect(tbar("Tbar Row")).toMatchObject({ exerciseId: "tbar", via: "name" });

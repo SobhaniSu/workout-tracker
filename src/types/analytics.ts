@@ -75,6 +75,7 @@ export type TimelineEventDTO = {
   id: string;
   date: string;
   name: string;
+  location: string | null;
   durationMin: number | null;
   exerciseCount: number;
   setCount: number;

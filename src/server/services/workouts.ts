@@ -87,6 +87,7 @@ async function toWorkoutDTO(
   return {
     id: workout.id,
     name: workout.name,
+    location: workout.location,
     startedAt: workout.date.toISOString(),
     notes: workout.notes,
     completed: workout.completedAt !== null,
@@ -240,6 +241,7 @@ export async function getWorkoutHistory(limit?: number): Promise<HistoryItemDTO[
     return {
       id: workout.id,
       name: workout.name,
+      location: workout.location,
       date: workout.date.toISOString(),
       durationMin: workout.durationMin,
       exerciseCount: workout.exercises.length,
@@ -589,6 +591,16 @@ export async function renameWorkout(workoutId: string, name: string): Promise<vo
   const user = await getOwnerUser();
   await requireWorkout(workoutId, user.id);
   await prisma.workout.update({ where: { id: workoutId }, data: { name } });
+}
+
+/** Set or clear (null) where a workout took place. */
+export async function setWorkoutLocation(
+  workoutId: string,
+  location: string | null,
+): Promise<void> {
+  const user = await getOwnerUser();
+  await requireWorkout(workoutId, user.id);
+  await prisma.workout.update({ where: { id: workoutId }, data: { location } });
 }
 
 /**

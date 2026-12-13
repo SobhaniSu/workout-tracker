@@ -27,6 +27,8 @@ type Archive = {
   workouts: {
     date: string;
     name: string;
+    /** Absent in archives from before 1.1.5. */
+    location?: string | null;
     notes: string | null;
     durationMin: number | null;
     completedAt: string | null;
@@ -180,6 +182,7 @@ async function main() {
       data: {
         userId: user.id,
         name: workout.name,
+        location: workout.location ?? null,
         date: new Date(workout.date),
         notes: workout.notes,
         durationMin: workout.durationMin,

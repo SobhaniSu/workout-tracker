@@ -22,6 +22,7 @@ import {
   removeEntry,
   renameWorkout,
   replaceExerciseInEntry,
+  setWorkoutLocation,
   startEmptyWorkout,
   startWorkoutFromTemplate,
   startWorkoutFromWorkout,
@@ -187,6 +188,23 @@ export async function renameWorkoutAction(input: z.infer<typeof renameSchema>) {
   return run(async () => {
     const parsed = renameSchema.parse(input);
     await renameWorkout(parsed.workoutId, parsed.name);
+  });
+}
+
+const locationSchema = z.object({
+  workoutId: idSchema,
+  // Empty clears the location.
+  location: z
+    .string()
+    .trim()
+    .max(80)
+    .transform((value) => value || null),
+});
+
+export async function setWorkoutLocationAction(input: z.input<typeof locationSchema>) {
+  return run(async () => {
+    const parsed = locationSchema.parse(input);
+    await setWorkoutLocation(parsed.workoutId, parsed.location);
   });
 }
 

@@ -87,6 +87,7 @@ export async function buildExportJson(): Promise<{
     workouts: workouts.map((workout) => ({
       date: workout.date.toISOString(),
       name: workout.name,
+      location: workout.location,
       notes: workout.notes,
       durationMin: workout.durationMin,
       completedAt: workout.completedAt?.toISOString() ?? null,
@@ -163,7 +164,7 @@ export async function buildSetsCsv(): Promise<{
   });
 
   const rows = [
-    "date,workout,exercise,set,type,weight_kg,reps,rpe",
+    "date,workout,location,exercise,set,type,weight_kg,reps,rpe",
   ];
   for (const workout of workouts) {
     const date = workout.date.toISOString().slice(0, 10);
@@ -173,6 +174,7 @@ export async function buildSetsCsv(): Promise<{
           [
             date,
             csvField(workout.name),
+            csvField(workout.location ?? ""),
             csvField(entry.exercise.name),
             index + 1,
             set.type,

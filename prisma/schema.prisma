@@ -192,6 +192,7 @@ model Workout {
   userId      String
   date        DateTime // start time of the session
   name        String
+  location    String? // where it took place ("Kyoto", "McFit Altona"); null = not recorded
   notes       String?
   durationMin Int?
   completedAt DateTime? // null = in progress; with deletedAt this encodes all states (active / completed / discarded / deleted)

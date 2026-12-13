@@ -33,6 +33,7 @@ export function WorkoutListItem({
         </span>
         <span className="mt-0.5 block text-xs text-fg-muted">
           {formatShortDate(item.date)}
+          {item.location ? ` · ${item.location}` : ""}
           {" · "}
           {showExercises && `${plural(item.exerciseCount, "exercise")} · `}
           {plural(item.setCount, "set")}

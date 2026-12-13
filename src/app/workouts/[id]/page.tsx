@@ -1,4 +1,4 @@
-import { ChevronLeft, Trophy } from "lucide-react";
+import { ChevronLeft, MapPin, Trophy } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
@@ -67,11 +67,20 @@ export default async function WorkoutDetailPage({
               <h1 className="truncate text-2xl font-semibold tracking-tight">
                 {workout.name}
               </h1>
-              <p className="text-sm text-fg-muted">{dateLabel}</p>
+              <p className="flex min-w-0 items-center gap-1.5 text-sm text-fg-muted">
+                <span className="shrink-0">{dateLabel}</span>
+                {workout.location && (
+                  <>
+                    <MapPin className="size-3.5 shrink-0" aria-hidden="true" />
+                    <span className="truncate">{workout.location}</span>
+                  </>
+                )}
+              </p>
             </div>
           </div>
           <WorkoutActions
             workoutId={workout.id}
+            location={workout.location}
             templates={activeTemplates.map((t) => ({ id: t.id, name: t.name }))}
           />
         </div>

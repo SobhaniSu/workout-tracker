@@ -233,6 +233,27 @@ the preview instead of failing the whole commit. If the commit's
 validation ever does fail, the message names the workout date, exercise
 and set; it runs before any write, so nothing is saved.
 
+From travel notes (1.1.5, verbatim fixture):
+- **Location on the date line**: `28.04.24 Push Kyoto` → name "Push",
+  location "Kyoto" (`lib/import/workout-title.ts`). The name is the leading
+  run of training vocabulary (splits, body parts, German and English,
+  joined by `&`/`und`/…); the rest is the location (`@`/`in`/`bei`
+  prefixes dropped). No recognized leading word → the whole text stays the
+  name, never cut unexpectedly. `Workout.location` (nullable) is shown in
+  the import preview, timeline, workout list and workout page, where it
+  can be added/edited/removed; it is in the JSON/CSV exports and restored.
+- **Reps after each weight**: `26kg 66 16kg 8` (a weight applies until
+  the next one), `45kg10` (weight and reps written together), bare runs
+  without weight (`Dips 1413`, `10 10`) as bodyweight/unrecorded.
+- **Pounds**: `150lbs` → 68 kg (stored in kg, to 0.1 kg).
+- **Joined-reps confidence**: when several splits exist but only one looks
+  like real sets (3–20 reps each: `10128` → 10, 12, 8), it is taken
+  without a flag. A lone 21–60 without a set count (`100kg*32`) is read as
+  joined (3, 2) and flagged, since it might be one long set.
+- **Suggestions**: word similarity is plural-insensitive (Dice), and
+  grip/equipment words don't count against containment, so "Close Grip Lat
+  Pulldowns" suggests Lat Pulldown, not Close-Grip Bench Press.
+
 **Name mapping**: the preview groups exercises by normalized name, so each
 distinct name is matched once for the whole import. Mappings of
 unrecognized names to library exercises are saved as `ExerciseAlias` rows

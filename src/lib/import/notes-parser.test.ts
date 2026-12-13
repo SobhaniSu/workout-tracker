@@ -84,11 +84,21 @@ describe("splitJoinedReps", () => {
     expect(splitJoinedReps("88")).toEqual({ reps: [8, 8], ambiguous: false });
   });
 
-  it("prefers uniform, typical splits and flags them as ambiguous", () => {
-    // [12,12] vs [1,2,1,2]: both uniform, only [12,12] is a typical rep range.
-    expect(splitJoinedReps("1212")).toEqual({ reps: [12, 12], ambiguous: true });
-    // [12,10,8,6] vs [1,2,10,8,6]: neither uniform; the typical one wins.
-    expect(splitJoinedReps("121086")).toEqual({ reps: [12, 10, 8, 6], ambiguous: true });
+  it("is certain when only one split looks like real sets", () => {
+    // [12,12] vs [1,2,1,2]: only [12,12] is a typical rep range.
+    expect(splitJoinedReps("1212")).toEqual({ reps: [12, 12], ambiguous: false });
+    // [12,10,8,6] vs [1,2,10,8,6]: the typical one is meant.
+    expect(splitJoinedReps("121086")).toEqual({ reps: [12, 10, 8, 6], ambiguous: false });
+    // Real notes: 10, 12, 8 rather than 10, 1, 2, 8.
+    expect(splitJoinedReps("10128")).toEqual({ reps: [10, 12, 8], ambiguous: false });
+    // A unique split is certain, unless it contains a single rep.
+    expect(splitJoinedReps("4442")).toEqual({ reps: [4, 4, 4, 2], ambiguous: false });
+    expect(splitJoinedReps("1210", 3)).toEqual({ reps: [1, 2, 10], ambiguous: true });
+  });
+
+  it("flags runs where no split looks like real sets", () => {
+    // [25,25] vs [2,5,2,5]: neither is a typical rep range.
+    expect(splitJoinedReps("2525")?.ambiguous).toBe(true);
   });
 
   it("rejects runs that can't be valid reps", () => {

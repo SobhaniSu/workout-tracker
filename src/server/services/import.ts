@@ -86,6 +86,7 @@ export async function prepareImport(text: string): Promise<ImportPreviewDTO> {
       date: workout.date,
       rawDate: workout.rawDate,
       name: workout.name,
+      location: workout.location,
       status,
       issues,
       exercises: exerciseDTOs,
@@ -113,6 +114,7 @@ export async function prepareImport(text: string): Promise<ImportPreviewDTO> {
 export type CommitWorkout = {
   date: string;
   name: string;
+  location?: string | null;
   /** Import even though a workout already exists on this date. */
   force: boolean;
   exercises: {
@@ -196,6 +198,7 @@ export async function commitImport(
       data: {
         userId: user.id,
         name: workout.name,
+        location: workout.location || null,
         date,
         completedAt: date,
         importBatchId: batchId,

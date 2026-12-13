@@ -1,9 +1,11 @@
 "use client";
 
-// Detail-page menu: duplicate (first-class), edit, template sync, delete.
+// Detail-page menu: duplicate (first-class), edit, location, template sync,
+// delete.
 import { EllipsisVertical, Loader2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { Button } from "@/components/ui/button";
 import { ConfirmSheet } from "@/components/ui/confirm-sheet";
 import { Menu, MenuItem } from "@/components/ui/menu";
 import { Sheet } from "@/components/ui/sheet";
@@ -13,14 +15,17 @@ import {
 } from "@/server/actions/templates";
 import {
   deleteWorkoutAction,
+  setWorkoutLocationAction,
   startWorkoutAction,
 } from "@/server/actions/workouts";
 
 export function WorkoutActions({
   workoutId,
+  location,
   templates,
 }: {
   workoutId: string;
+  location: string | null;
   templates: { id: string; name: string }[];
 }) {
   const router = useRouter();
@@ -28,7 +33,22 @@ export function WorkoutActions({
   const [busy, setBusy] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [templatePicker, setTemplatePicker] = useState(false);
+  const [editingLocation, setEditingLocation] = useState(false);
+  const [locationDraft, setLocationDraft] = useState(location ?? "");
   const [error, setError] = useState<string | null>(null);
+
+  async function saveLocation(value: string) {
+    setBusy(true);
+    const result = await setWorkoutLocationAction({ workoutId, location: value });
+    setBusy(false);
+    if (!result.ok) {
+      setError(result.error);
+      return;
+    }
+    setError(null);
+    setEditingLocation(false);
+    router.refresh();
+  }
 
   async function saveAsTemplate() {
     setBusy(true);
@@ -117,6 +137,17 @@ export function WorkoutActions({
           disabled={busy}
           onSelect={() => {
             setOpen(false);
+            setLocationDraft(location ?? "");
+            setError(null);
+            setEditingLocation(true);
+          }}
+        >
+          {location ? "Edit location…" : "Add location…"}
+        </MenuItem>
+        <MenuItem
+          disabled={busy}
+          onSelect={() => {
+            setOpen(false);
             void saveAsTemplate();
           }}
         >
@@ -165,6 +196,47 @@ export function WorkoutActions({
             {template.name}
           </button>
         ))}
+      </Sheet>
+
+      <Sheet
+        open={editingLocation}
+        onClose={() => setEditingLocation(false)}
+        title="Location"
+      >
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            void saveLocation(locationDraft);
+          }}
+        >
+          <input
+            type="text"
+            value={locationDraft}
+            onChange={(event) => setLocationDraft(event.target.value)}
+            placeholder="e.g. Kyoto, McFit Altona"
+            aria-label="Workout location"
+            maxLength={80}
+            autoFocus
+            className="w-full rounded-field border border-border bg-surface px-3 py-2.5 outline-none placeholder:text-fg-subtle focus:border-accent md:text-sm"
+          />
+          {error && <p className="mt-2 text-xs text-danger">{error}</p>}
+          <div className="mt-4 flex gap-2">
+            {location && (
+              <Button
+                type="button"
+                variant="ghost"
+                disabled={busy}
+                onClick={() => void saveLocation("")}
+              >
+                Remove
+              </Button>
+            )}
+            <Button type="submit" disabled={busy} className="ml-auto">
+              {busy && <Loader2 className="size-4 animate-spin" />}
+              Save
+            </Button>
+          </div>
+        </form>
       </Sheet>
 
       <ConfirmSheet

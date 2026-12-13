@@ -173,6 +173,85 @@ Crunches 3*80`,
     },
   },
   {
+    // Real notes from a trip (2026-12-13), verbatim: location after the
+    // workout name on the date line, reps after each weight, "45kg10",
+    // pounds on cable machines, bodyweight runs without a weight.
+    name: "travel notes: location on the date line, lbs, reps per weight",
+    text: `26.04.24 Legs Osaka
+Squats 100kg 10128
+Leg extensions 135kg 131312
+RDL DB 50kg 958
+Calf Raises
+
+28.04.24 Push Kyoto
+Bench Press 80kg*8 100kg*32 60kg 12
+Butterfly 95kg 66
+Incline Smith Press 60kg 61110
+Lateral Raises 16kg 161516
+Triceps Pushdowns 32.6kg 1110
+Overhead DB Triceps 36kg 5 30kg 5
+
+29.04.24 Pull Kyoto
+Tbar Row 55kg 76 45kg10
+Close Grip Lat Pulldowns 93kg 67
+Cable Row 75kg 995
+One arm Cable concentrated Rows 10 10
+Biceps Curls 26kg 66 16kg 8
+Reverse Butterfly 91kg 6 77kg 1210
+
+01.05.24 Shoulder Arms Odawara
+DB Shoulder Presss 34kg 4442
+Triceps Pushdowns 150lbs 15 170lbs 11 180lbs 9
+Lateral Raises 16kg 171716
+Biceps Curls 26kg 666
+Dips 1413`,
+    verify: (result) => {
+      const fmt = (sets: { weightKg: number | null; reps: number }[]) =>
+        sets.map((s) => `${s.weightKg ?? "BW"}x${s.reps}`).join(" ");
+      expect(result.unmatchedLines).toEqual([]);
+      expect(result.workouts.map((w) => [w.date, w.name, w.location])).toEqual([
+        ["2024-04-26", "Legs", "Osaka"],
+        ["2024-04-28", "Push", "Kyoto"],
+        ["2024-04-29", "Pull", "Kyoto"],
+        ["2024-05-01", "Shoulder Arms", "Odawara"],
+      ]);
+      const [legs, push, pull, arms] = result.workouts;
+      expect(legs.exercises.map((e) => [e.rawName, fmt(e.sets)])).toEqual([
+        ["Squats", "100x10 100x12 100x8"],
+        ["Leg extensions", "135x13 135x13 135x12"],
+        ["RDL DB", "50x9 50x5 50x8"],
+      ]);
+      expect(legs.issues).toEqual(["No sets found for “Calf Raises”"]);
+      expect(push.exercises.map((e) => [e.rawName, fmt(e.sets)])).toEqual([
+        ["Bench Press", "80x8 100x3 100x2 60x12"],
+        ["Butterfly", "95x6 95x6"],
+        ["Incline Smith Press", "60x6 60x11 60x10"],
+        ["Lateral Raises", "16x16 16x15 16x16"],
+        ["Triceps Pushdowns", "32.6x11 32.6x10"],
+        ["Overhead DB Triceps", "36x5 30x5"],
+      ]);
+      // "*32" could be 32 reps or 3 then 2: read as joined, marked for a check.
+      expect(push.exercises[0].sets.map((s) => s.lowConfidence)).toEqual([
+        false, true, true, false,
+      ]);
+      expect(pull.exercises.map((e) => [e.rawName, fmt(e.sets)])).toEqual([
+        ["Tbar Row", "55x7 55x6 45x10"],
+        ["Close Grip Lat Pulldowns", "93x6 93x7"],
+        ["Cable Row", "75x9 75x9 75x5"],
+        ["One arm Cable concentrated Rows", "BWx10 BWx10"],
+        ["Biceps Curls", "26x6 26x6 16x8"],
+        ["Reverse Butterfly", "91x6 77x12 77x10"],
+      ]);
+      expect(arms.exercises.map((e) => [e.rawName, fmt(e.sets)])).toEqual([
+        ["DB Shoulder Presss", "34x4 34x4 34x4 34x2"],
+        ["Triceps Pushdowns", "68x15 77.1x11 81.6x9"], // lbs → kg
+        ["Lateral Raises", "16x17 16x17 16x16"],
+        ["Biceps Curls", "26x6 26x6 26x6"],
+        ["Dips", "BWx14 BWx13"],
+      ]);
+    },
+  },
+  {
     // Same import: a value the commit would reject must surface in the
     // preview as an unreadable line, never as sets.
     name: "values outside the import limits are unreadable, not imported",
