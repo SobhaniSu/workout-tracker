@@ -21,7 +21,6 @@ import { useEffect, useReducer, useRef, useState } from "react";
 import { ConfirmSheet } from "@/components/ui/confirm-sheet";
 import { Menu, MenuItem } from "@/components/ui/menu";
 import { DEFAULT_REPS } from "@/lib/prefill-core";
-import { resolveRestSeconds } from "@/lib/rest-config";
 import {
   clearSessionSnapshot,
   saveSessionSnapshot,
@@ -52,7 +51,6 @@ import type { SetType } from "@prisma/client";
 import { ExerciseFocus, type FocusHandlers } from "./exercise-focus";
 import { ExercisePicker } from "./exercise-picker";
 import { FinishFlow } from "./finish-flow";
-import { RestTimer } from "./rest-timer";
 import { useMutationQueue } from "./use-mutation-queue";
 import { WorkoutOverview } from "./workout-overview";
 import {
@@ -144,8 +142,7 @@ export function ActiveWorkout({
   }
 
   function handleLogSet(entryId: string, set: SetDTO) {
-    const restSeconds = mode === "active" ? resolveRestSeconds(set.type) : null;
-    dispatch({ type: "log-set", entryId, setId: set.id, restSeconds });
+    dispatch({ type: "log-set", entryId, setId: set.id });
     queue.enqueue({
       run: (mapId) =>
         logSetAction({
@@ -407,8 +404,6 @@ export function ActiveWorkout({
     onSupersetToggle: handleSupersetToggle,
     onNotes: handleEntryNotes,
     onRemove: handleRemoveEntry,
-    onRestDismiss: () => dispatch({ type: "rest-dismiss" }),
-    onRestAdd: (seconds) => dispatch({ type: "rest-add", seconds }),
     onFinish: () => setFinishOpen(true),
   };
   const volumeKg = workout.entries.reduce(
@@ -554,7 +549,6 @@ export function ActiveWorkout({
           entry={current}
           finished={finished}
           editingSetId={state.editingSetId}
-          rest={state.rest}
           mode={mode}
           handlers={focusHandlers}
         />
@@ -588,14 +582,6 @@ export function ActiveWorkout({
         onPick={(exerciseId) => void handlePick(exerciseId)}
         onCreate={(name) => void handleCreateExercise(name)}
       />
-
-      {mode === "active" && view === "list" && (
-        <RestTimer
-          rest={state.rest}
-          onDismiss={() => dispatch({ type: "rest-dismiss" })}
-          onAdd={(seconds) => dispatch({ type: "rest-add", seconds })}
-        />
-      )}
 
       <ConfirmSheet
         open={confirm?.kind === "discard"}

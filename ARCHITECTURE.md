@@ -104,7 +104,7 @@ queries are milliseconds. If analytics ever get slow:
 The logging screen (`components/workout/`) is one client island:
 
 - `workout-reducer.ts` — pure optimistic state. Every tap updates the UI
-  immediately; the reducer also owns auto-advance, rest-timer state,
+  immediately; the reducer also owns auto-advance,
   `lastFinishedEntryId` (the exercise auto-advance just left), and the
   `touchedSetIds` set that guards value propagation. Tested.
 - Two views of that one state (v1.6), switched by a header button:
@@ -112,8 +112,9 @@ The logging screen (`components/workout/`) is one client island:
   exercise, the next set in big weight / reps cards (thumb-sized − / +,
   tap the number to type), "Last … · aim …", the exercise's set rows, and
   one button in the thumb zone that does what's next: log the set, go to
-  the next exercise with sets left, or finish. Rest counts down right above
-  it; a "Dip done · +2 reps" line confirms the exercise just finished.
+  the next exercise with sets left, or finish. A "Dip done · +2 reps"
+  line confirms the exercise just finished. No rest timer (removed in
+  v1.7 — the user doesn't rest by the clock).
   **List** (`workout-overview.tsx`, the default when editing a finished
   workout) — every exercise as a row (done with change vs last time,
   current, planned with its aim); a row opens it in focus. The rules
@@ -313,8 +314,8 @@ stages are parser-agnostic — a future CSV importer only adds a new parser.
   history; the dominant action is confirming, not typing. One tap logs a set.
 - **No keyboard unless asked.** Steppers (±2.5 kg / ±1 rep) cover the common
   case; tapping a number opens direct entry.
-- **Nothing blocks, nothing is lost.** The rest timer is ambient; every
-  change persists immediately; reload/resume always works.
+- **Nothing blocks, nothing is lost.** Every change persists
+  immediately; reload/resume always works.
 - **Calm motion.** Springs with low bounce, sub-400 ms, honoring
   `prefers-reduced-motion` via `MotionConfig` in `components/providers.tsx`.
 - **Destructive actions confirm in-app** (`ConfirmSheet`), never via
@@ -448,8 +449,14 @@ Settings / Apple Health) over a bold, single-focus layout. Rules:
   (wraps between weight groups only), `ShowMore` (first rows + "Show
   all"), `formatRecordValue` (`lib/record-format.ts`).
 - **Logging** (v1.6): see "Active workout: client architecture".
-- Rollout is screen by screen; screens not yet redone keep the old
-  card style until their turn (next: Settings).
+- **Settings** (v1.7, `app/settings/page.tsx`): Workouts (Templates,
+  Import), Your data (download archive / sets as plain `<a download>`
+  rows — never `Link`, which would prefetch an export — and "Check
+  data", which runs the integrity audit only on request via
+  `checkDataAction`; the page itself shows five cheap counts), Account
+  (email, the time zone the app is using, Sign out), version footer. No
+  preferences: the rest timer was removed and kg is the only unit.
+- Rollout complete (v1.2–1.7): every screen uses the quiet-list style.
 
 ## Export & backup
 
@@ -463,8 +470,10 @@ one row per completed set for spreadsheets.
 
 ## Integrity tooling
 
-`npm run db:check` (service: `server/services/integrity.ts`, also shown on
-the Settings page and embedded in exports). Checks: stale active workouts,
+`npm run db:check` (service: `server/services/integrity.ts`, also run from
+"Check data" in Settings and embedded in exports; the record replay runs 8
+exercises at a time — about 30 s from a laptop far from the database, vs
+106 s one by one). Checks: stale active workouts,
 completed workouts without completed sets, planned sets inside completed
 workouts, implausible set values, exercise-name collisions after
 normalization, and — the strongest — a **full PR replay diff**: stored

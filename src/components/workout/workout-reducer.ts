@@ -3,17 +3,10 @@
 // queue. State here always reflects what the user sees.
 import type { ActiveWorkoutDTO, EntryDTO, SetDTO } from "@/types/workout";
 
-export type RestState = {
-  seconds: number;
-  startedAt: number;
-  key: number; // bump to restart the timer on consecutive logs
-};
-
 export type WorkoutState = {
   workout: ActiveWorkoutDTO;
   expandedEntryId: string | null;
   editingSetId: string | null;
-  rest: RestState | null;
   /**
    * The exercise just finished by auto-advance — the focus view shows it as
    * "Dip done · +2 reps" on the next one. Cleared by the next log or jump.
@@ -37,7 +30,7 @@ export type WorkoutStateAction =
       setIds: string[];
       values: Pick<SetDTO, "weightKg" | "reps">;
     }
-  | { type: "log-set"; entryId: string; setId: string; restSeconds: number | null }
+  | { type: "log-set"; entryId: string; setId: string }
   | { type: "add-set"; entryId: string; set: SetDTO }
   | { type: "reconcile-set"; entryId: string; tempId: string; realId: string }
   | { type: "delete-set"; entryId: string; setId: string }
@@ -46,9 +39,7 @@ export type WorkoutStateAction =
   | { type: "remove-entry"; entryId: string }
   | { type: "entry-notes"; entryId: string; notes: string | null }
   | { type: "superset"; entryIds: string[]; group: number | null }
-  | { type: "rename"; name: string }
-  | { type: "rest-dismiss" }
-  | { type: "rest-add"; seconds: number };
+  | { type: "rename"; name: string };
 
 export function entryHasPlannedSets(entry: EntryDTO): boolean {
   return entry.sets.some((set) => !set.completed);
@@ -65,7 +56,6 @@ export function initWorkoutState(workout: ActiveWorkoutDTO): WorkoutState {
     workout,
     expandedEntryId: firstIncompleteEntryId(workout.entries),
     editingSetId: null,
-    rest: null,
     lastFinishedEntryId: null,
     touchedSetIds: new Set(),
   };
@@ -150,14 +140,6 @@ export function workoutReducer(
         expandedEntryId,
         lastFinishedEntryId:
           entry && entryDone && expandedEntryId !== entry.id ? entry.id : null,
-        rest:
-          action.restSeconds !== null
-            ? {
-                seconds: action.restSeconds,
-                startedAt: Date.now(),
-                key: (state.rest?.key ?? 0) + 1,
-              }
-            : state.rest,
       };
     }
 
@@ -240,17 +222,6 @@ export function workoutReducer(
 
     case "rename":
       return { ...state, workout: { ...state.workout, name: action.name } };
-
-    case "rest-dismiss":
-      return { ...state, rest: null };
-
-    case "rest-add":
-      return state.rest
-        ? {
-            ...state,
-            rest: { ...state.rest, seconds: state.rest.seconds + action.seconds },
-          }
-        : state;
 
     default:
       return state;

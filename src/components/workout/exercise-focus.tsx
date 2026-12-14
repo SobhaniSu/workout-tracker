@@ -2,9 +2,8 @@
 
 // The logger's main view (v1.6, "one exercise at a time"): the next set in
 // big, thumb-sized cards, the exercise's sets below, and one button in the
-// thumb zone that does what's next — log the set, move on, finish. Rest
-// counts down right above it. The list view (workout-overview.tsx) is one
-// tap away in the header.
+// thumb zone that does what's next — log the set, move on, finish. The
+// list view (workout-overview.tsx) is one tap away in the header.
 import {
   Check,
   ChevronRight,
@@ -31,9 +30,8 @@ import {
 import { cn, formatWeight, setTypeLabels } from "@/lib/utils";
 import type { EntryDTO, SetDTO } from "@/types/workout";
 import { ChangeLabel } from "./change-label";
-import { RestPanel } from "./rest-timer";
 import { SetRow } from "./set-row";
-import type { RestState, SetValuePatch } from "./workout-reducer";
+import type { SetValuePatch } from "./workout-reducer";
 
 export type FocusHandlers = {
   onOpen: (entryId: string) => void;
@@ -47,8 +45,6 @@ export type FocusHandlers = {
   onSupersetToggle: (entry: EntryDTO) => void;
   onNotes: (entryId: string, notes: string | null) => void;
   onRemove: (entry: EntryDTO) => void;
-  onRestDismiss: () => void;
-  onRestAdd: (seconds: number) => void;
   onFinish: () => void;
 };
 
@@ -237,7 +233,6 @@ export function ExerciseFocus({
   entry,
   finished,
   editingSetId,
-  rest,
   mode,
   handlers,
 }: {
@@ -246,7 +241,6 @@ export function ExerciseFocus({
   /** The exercise auto-advance just left — "Dip done · +2 reps". */
   finished: EntryDTO | null;
   editingSetId: string | null;
-  rest: RestState | null;
   mode: "active" | "edit";
   handlers: FocusHandlers;
 }) {
@@ -297,7 +291,7 @@ export function ExerciseFocus({
     action.kind === "log" ? Check : action.kind === "next" ? ChevronRight : action.kind === "finish" ? Flag : Plus;
 
   return (
-    <div className="pb-44 md:pb-36">
+    <div className="pb-28">
       <ProgressStrip entries={entries} currentId={entry.id} onOpen={handlers.onOpen} />
 
       <AnimatePresence initial={false}>
@@ -462,13 +456,10 @@ export function ExerciseFocus({
         </motion.div>
       </AnimatePresence>
 
-      {/* The thumb zone: rest, the one big button, previous / next. */}
+      {/* The thumb zone: the one big button, previous / next. */}
       <div className="fixed inset-x-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] z-40 bg-bg/90 backdrop-blur-xl md:bottom-0 md:left-60">
         {/* Same width as the page column: max-w-2xl plus the layout's px-5 / md:px-10. */}
         <div className="mx-auto max-w-[calc(42rem+2.5rem)] px-5 pt-2 pb-1 md:max-w-[calc(42rem+5rem)] md:px-10 md:pb-5">
-          {mode === "active" && (
-            <RestPanel rest={rest} onDismiss={handlers.onRestDismiss} onAdd={handlers.onRestAdd} />
-          )}
           <motion.button
             type="button"
             onClick={runAction}

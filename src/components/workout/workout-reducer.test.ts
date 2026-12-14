@@ -47,16 +47,15 @@ describe("workoutReducer", () => {
   });
 
   it("advances after an exercise's last set and remembers it as just finished", () => {
-    const state = workoutReducer(start(), { type: "log-set", entryId: "a", setId: "a2", restSeconds: 90 });
+    const state = workoutReducer(start(), { type: "log-set", entryId: "a", setId: "a2" });
     expect(state.expandedEntryId).toBe("b");
     expect(state.lastFinishedEntryId).toBe("a");
-    expect(state.rest?.seconds).toBe(90);
   });
 
   it("forgets the finished exercise on the next log or jump", () => {
-    const finished = workoutReducer(start(), { type: "log-set", entryId: "a", setId: "a2", restSeconds: 90 });
+    const finished = workoutReducer(start(), { type: "log-set", entryId: "a", setId: "a2" });
     expect(
-      workoutReducer(finished, { type: "log-set", entryId: "b", setId: "b1", restSeconds: 90 })
+      workoutReducer(finished, { type: "log-set", entryId: "b", setId: "b1" })
         .lastFinishedEntryId,
     ).toBe(null);
     expect(workoutReducer(finished, { type: "expand-entry", entryId: "c" }).lastFinishedEntryId).toBe(null);
@@ -65,9 +64,8 @@ describe("workoutReducer", () => {
 
   it("stays on the last exercise when nothing is left", () => {
     let state = initWorkoutState(workout([entry("a", [set("a1")])]));
-    state = workoutReducer(state, { type: "log-set", entryId: "a", setId: "a1", restSeconds: null });
+    state = workoutReducer(state, { type: "log-set", entryId: "a", setId: "a1" });
     expect(state.expandedEntryId).toBe("a");
     expect(state.lastFinishedEntryId).toBe(null);
-    expect(state.rest).toBe(null);
   });
 });

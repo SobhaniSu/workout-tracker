@@ -27,11 +27,12 @@ export type IntegrityReport = {
 };
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+/** Exercises replayed at once in the PR check — one by one took minutes. */
+const REPLAY_CONCURRENCY = 8;
 
-export async function runIntegrityChecks(): Promise<IntegrityReport> {
+/** What's stored — five counts, cheap enough for every Settings view. */
+export async function getDataCounts(): Promise<IntegrityReport["counts"]> {
   const user = await getOwnerUser();
-  const issues: IntegrityIssue[] = [];
-
   const [workouts, sets, exercises, records, templates] = await Promise.all([
     prisma.workout.count({ where: { userId: user.id, deletedAt: null } }),
     prisma.workoutSet.count({
@@ -41,6 +42,13 @@ export async function runIntegrityChecks(): Promise<IntegrityReport> {
     prisma.personalRecord.count({ where: { userId: user.id } }),
     prisma.template.count({ where: { userId: user.id, deletedAt: null } }),
   ]);
+  return { workouts, sets, exercises, records, templates };
+}
+
+export async function runIntegrityChecks(): Promise<IntegrityReport> {
+  const user = await getOwnerUser();
+  const issues: IntegrityIssue[] = [];
+  const counts = await getDataCounts();
 
   // 1. Stale active workouts (forgotten sessions).
   const staleActive = await prisma.workout.findMany({
@@ -158,7 +166,7 @@ export async function runIntegrityChecks(): Promise<IntegrityReport> {
   }) =>
     `${record.type}|${record.value}|${record.date.toISOString()}|${record.workoutId}|${record.isBaseline}`;
 
-  for (const exerciseId of exerciseIds) {
+  async function replay(exerciseId: string): Promise<IntegrityIssue | null> {
     const [sessions, stored] = await Promise.all([
       buildExerciseSessions(prisma, user.id, exerciseId),
       prisma.personalRecord.findMany({
@@ -169,23 +177,28 @@ export async function runIntegrityChecks(): Promise<IntegrityReport> {
       .map((r) => canonical({ ...r, workoutId: r.workoutId }))
       .sort();
     const actual = stored.map(canonical).sort();
-    if (expected.join("\n") !== actual.join("\n")) {
-      const exercise = await prisma.exercise.findUnique({
-        where: { id: exerciseId },
-        select: { name: true },
-      });
-      issues.push({
-        check: "pr-replay-diff",
-        level: "fail",
-        detail: `Stored records for ${exercise?.name ?? exerciseId} differ from engine replay (${actual.length} stored vs ${expected.length} expected)`,
-      });
-    }
+    if (expected.join("\n") === actual.join("\n")) return null;
+    const exercise = await prisma.exercise.findUnique({
+      where: { id: exerciseId },
+      select: { name: true },
+    });
+    return {
+      check: "pr-replay-diff",
+      level: "fail",
+      detail: `Stored records for ${exercise?.name ?? exerciseId} differ from engine replay (${actual.length} stored vs ${expected.length} expected)`,
+    };
+  }
+
+  // In batches: fast, without holding every pooled connection at once.
+  for (let i = 0; i < exerciseIds.length; i += REPLAY_CONCURRENCY) {
+    const batch = await Promise.all(exerciseIds.slice(i, i + REPLAY_CONCURRENCY).map(replay));
+    for (const issue of batch) if (issue) issues.push(issue);
   }
 
   return {
     ok: issues.every((issue) => issue.level !== "fail"),
     checkedAt: new Date().toISOString(),
-    counts: { workouts, sets, exercises, records, templates },
+    counts,
     issues,
   };
 }

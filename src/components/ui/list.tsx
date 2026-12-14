@@ -42,13 +42,16 @@ const ICON_TONES = {
   accent: "bg-accent-soft text-accent",
   positive: "bg-success-soft text-success",
   warning: "bg-warning/10 text-warning",
+  danger: "bg-danger/10 text-danger",
 } as const;
 
 export type ListIconTone = keyof typeof ICON_TONES;
 
 export function ListRow({
   href,
+  download,
   onClick,
+  submit,
   icon: Icon,
   leading,
   tone = "neutral",
@@ -58,8 +61,12 @@ export function ListRow({
   chevron,
 }: {
   href?: string;
+  /** A file download (plain <a>, never prefetched) instead of a page link. */
+  download?: boolean;
   /** A row that acts in place (a button) instead of navigating. */
   onClick?: () => void;
+  /** Submits the surrounding <form> (e.g. a server action). */
+  submit?: boolean;
   icon?: LucideIcon;
   /** Custom 2rem-wide leading element (e.g. a date column) instead of an icon. */
   leading?: React.ReactNode;
@@ -67,7 +74,7 @@ export function ListRow({
   title: React.ReactNode;
   subtitle?: React.ReactNode;
   trailing?: React.ReactNode;
-  /** Defaults to shown for links and buttons. */
+  /** Defaults to shown for page links and buttons. */
   chevron?: boolean;
 }) {
   const content = (
@@ -92,7 +99,7 @@ export function ListRow({
         )}
       </span>
       {trailing}
-      {(chevron ?? Boolean(href || onClick)) && (
+      {(chevron ?? Boolean((href && !download) || onClick)) && (
         <ChevronRight className="size-4 shrink-0 text-fg-subtle" aria-hidden />
       )}
     </>
@@ -106,6 +113,13 @@ export function ListRow({
   );
 
   const interactive = "transition-colors hover:bg-surface-2/60 active:bg-surface-2";
+  if (href && download) {
+    return (
+      <a href={href} download className={cn(className, interactive)}>
+        {content}
+      </a>
+    );
+  }
   if (href) {
     return (
       <Link href={href} className={cn(className, interactive)}>
@@ -113,9 +127,13 @@ export function ListRow({
       </Link>
     );
   }
-  if (onClick) {
+  if (onClick || submit) {
     return (
-      <button type="button" onClick={onClick} className={cn(className, interactive, "w-full text-left")}>
+      <button
+        type={submit ? "submit" : "button"}
+        onClick={onClick}
+        className={cn(className, interactive, "w-full text-left")}
+      >
         {content}
       </button>
     );

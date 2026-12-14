@@ -26,8 +26,11 @@ export function formatVolumeKg(volumeKg: number): string {
 }
 
 /** "1 exercise" / "3 exercises". */
+const COUNT_FORMAT = new Intl.NumberFormat("en-GB");
+
+/** "1 set", "9,878 sets". */
 export function plural(count: number, noun: string): string {
-  return `${count} ${noun}${count === 1 ? "" : "s"}`;
+  return `${COUNT_FORMAT.format(count)} ${noun}${count === 1 ? "" : "s"}`;
 }
 
 /**
