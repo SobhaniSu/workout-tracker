@@ -6,6 +6,7 @@
 // revalidating would re-render /workouts/active mid-action, firing its
 // redirect before the client can show the finish summary.
 import { z } from "zod";
+import { getUserTimeZone } from "@/server/timezone";
 import {
   createCustomExercise,
   updateExerciseNotes,
@@ -65,7 +66,7 @@ export async function startWorkoutAction(
     const parsed = startSchema.parse(input);
     const id =
       parsed.source === "empty"
-        ? await startEmptyWorkout()
+        ? await startEmptyWorkout(await getUserTimeZone())
         : parsed.source === "template"
           ? await startWorkoutFromTemplate(parsed.id)
           : await startWorkoutFromWorkout(parsed.id);

@@ -321,6 +321,35 @@ stages are parser-agnostic — a future CSV importer only adds a new parser.
 - Every mutation goes through a Zod-validated server action returning
   `ActionResult<T>` — clients never parse thrown errors.
 
+## Time zones (v1.1.7)
+
+The server runs in UTC on Vercel; the user doesn't (and travels). Before
+1.1.7 the dashboard greeted with the server's clock, so at UTC+8 every
+daytime visit said "Good morning".
+
+- The browser reports its IANA zone in a `tz` cookie
+  (`components/timezone-sync.tsx`, in the root layout). On a new or changed
+  zone it refreshes the dashboard once; other pages just send the cookie
+  with their next request, so an open workout is never refreshed.
+- Server code reads it with `getUserTimeZone()` (`server/timezone.ts`;
+  invalid or missing values fall back to UTC). It is request-scoped: pages
+  and actions read it and pass the zone into services, because CLI
+  scripts call services outside a request.
+- `lib/timezone.ts` has the pure helpers: `zonedParts` (wall clock in a
+  zone), `startOfZonedDay` (local midnight as an instant, DST-safe).
+  `mondayOf(date, timeZone?)` and `weeklyStreak(…, timeZone?)` take an
+  optional zone; the streak steps back week by week via "the Monday before
+  this Monday", not `- 7 days`, because DST weeks are 167 or 169 hours.
+- Zone-aware today: dashboard greeting, date line, "This week" count,
+  streak, and the default "<Weekday> workout" name.
+- **Not yet zone-aware:** date labels in lists (`formatShortDate`/
+  `formatLongDate`, `toLocaleDateString` calls) and analytics week/month
+  buckets still use the runtime's zone. Imported workouts are stored at
+  12:00 UTC, so they show the right day anywhere between UTC−11 and
+  UTC+11; a workout logged live before 08:00 at UTC+8 would show the
+  previous day in server-rendered lists. Fix together with the UI refresh,
+  via a zone context for client components.
+
 ## Export & backup
 
 `/api/export/json` — the complete archive: user, exercises (with muscles +

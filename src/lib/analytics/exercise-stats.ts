@@ -20,7 +20,7 @@ export type LifetimeStats = {
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 function longestWeeklyRun(dates: Date[]): number {
-  const weeks = [...new Set(dates.map(mondayMs))].sort((a, b) => a - b);
+  const weeks = [...new Set(dates.map((date) => mondayMs(date)))].sort((a, b) => a - b);
   let longest = 0;
   let run = 0;
   let previous: number | null = null;

@@ -258,11 +258,12 @@ export async function getWorkoutHistory(limit?: number): Promise<HistoryItemDTO[
 
 // ── Starting a workout ────────────────────────────────────────────────
 
-export async function startEmptyWorkout(): Promise<string> {
+/** `timeZone`: the user's zone, so a 7 am Monday start isn't named after Sunday (UTC). */
+export async function startEmptyWorkout(timeZone?: string): Promise<string> {
   const user = await getOwnerUser();
   await assertNoActiveWorkout(user.id);
   const now = new Date();
-  const weekday = new Intl.DateTimeFormat("en-GB", { weekday: "long" }).format(now);
+  const weekday = new Intl.DateTimeFormat("en-GB", { weekday: "long", timeZone }).format(now);
   const workout = await prisma.workout.create({
     data: { userId: user.id, date: now, name: `${weekday} workout` },
   });

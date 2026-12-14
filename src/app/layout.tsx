@@ -4,6 +4,7 @@ import { MobileNav } from "@/components/layout/mobile-nav";
 import { Sidebar } from "@/components/layout/sidebar";
 import { ServiceWorkerRegister } from "@/components/pwa/sw-register";
 import { Providers } from "@/components/providers";
+import { TimeZoneSync } from "@/components/timezone-sync";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -79,6 +80,7 @@ export default function RootLayout({
           </main>
           <MobileNav />
           <ServiceWorkerRegister />
+          <TimeZoneSync />
         </Providers>
       </body>
     </html>

@@ -9,8 +9,10 @@ import { WorkoutListItem } from "@/components/workout/workout-list-item";
 import { mondayOf } from "@/lib/dates";
 import { prisma } from "@/lib/prisma";
 import { weeklyStreak } from "@/lib/streak";
+import { zonedParts } from "@/lib/timezone";
 import { getDashboardInsights } from "@/server/services/analytics";
 import { getOwnerUser } from "@/server/services/user";
+import { getUserTimeZone } from "@/server/timezone";
 import {
   getStartSources,
   getWorkoutHistory,
@@ -28,7 +30,9 @@ function greeting(hour: number): string {
 
 export default async function DashboardPage() {
   const now = new Date();
-  const user = await getOwnerUser();
+  // The server runs in UTC; greeting, "today" and week boundaries follow the
+  // zone the user's browser reports (lib/timezone.ts).
+  const [user, timeZone] = await Promise.all([getOwnerUser(), getUserTimeZone()]);
   const completedWhere = {
     userId: user.id,
     completedAt: { not: null },
@@ -49,7 +53,7 @@ export default async function DashboardPage() {
     getDashboardInsights(),
     prisma.workout.count({ where: completedWhere }),
     prisma.workout.count({
-      where: { ...completedWhere, date: { gte: mondayOf(now) } },
+      where: { ...completedWhere, date: { gte: mondayOf(now, timeZone) } },
     }),
     prisma.personalRecord.count({
       where: { userId: user.id, isBaseline: false },
@@ -60,18 +64,20 @@ export default async function DashboardPage() {
   const streak = weeklyStreak(
     workoutDates.map((workout) => workout.date),
     now,
+    timeZone,
   );
 
   const today = new Intl.DateTimeFormat("en-GB", {
     weekday: "long",
     day: "numeric",
     month: "long",
+    timeZone,
   }).format(now);
 
   return (
     <>
       <PageHeader
-        title={`${greeting(now.getHours())}, ${user.name}`}
+        title={`${greeting(zonedParts(now, timeZone).hour)}, ${user.name}`}
         description={today}
       />
 

@@ -1,10 +1,26 @@
 // Week math (Monday-based) and shared date formatting. Single source of
 // truth — previously duplicated across the dashboard, history, and streak.
 
+import { startOfZonedDay, zonedParts } from "./timezone";
+
 export const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 
-/** Midnight on the Monday of the given date's week. */
-export function mondayOf(date: Date): Date {
+/**
+ * Midnight on the Monday of the given date's week — in `timeZone` when
+ * given (server code: pass the user's zone, the server itself runs in UTC),
+ * otherwise in the runtime's local zone.
+ */
+export function mondayOf(date: Date, timeZone?: string): Date {
+  if (timeZone) {
+    const p = zonedParts(date, timeZone);
+    const monday = new Date(Date.UTC(p.year, p.month - 1, p.day - ((p.weekday + 6) % 7)));
+    return startOfZonedDay(
+      monday.getUTCFullYear(),
+      monday.getUTCMonth() + 1,
+      monday.getUTCDate(),
+      timeZone,
+    );
+  }
   const monday = new Date(date);
   const day = (monday.getDay() + 6) % 7;
   monday.setDate(monday.getDate() - day);
@@ -12,8 +28,8 @@ export function mondayOf(date: Date): Date {
   return monday;
 }
 
-export function mondayMs(date: Date): number {
-  return mondayOf(date).getTime();
+export function mondayMs(date: Date, timeZone?: string): number {
+  return mondayOf(date, timeZone).getTime();
 }
 
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
