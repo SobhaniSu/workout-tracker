@@ -189,7 +189,7 @@ applyRecommendationToPlan (values: engine target on top-weight sets;
 
 Applies to every entry point: adding an exercise, repeating a workout
 (structure from the source, values from the engine), and templates. The
-logger shows the target ("aim") on each exercise, with the engine's reason on hover; the
+logger shows the target ("aim") on each exercise, with the engine's reason below it while sets are left; the
 finish summary shows next-session targets. Trade-off (documented): a deload
 target can land below existing back-off sets — back-offs deliberately keep
 their own values.

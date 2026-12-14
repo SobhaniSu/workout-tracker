@@ -263,6 +263,7 @@ export function ExerciseFocus({
   const labels = setTypeLabels(entry.sets.map((set) => set.type));
   const last = lastLabel(entry);
   const target = targetLabel(entry);
+  const reason = target && !done ? (entry.recommendation?.reason ?? null) : null;
   const action = primaryAction(entries, entry.id);
   const finishedChange = finished ? entryChange(finished) : null;
 
@@ -415,15 +416,19 @@ export function ExerciseFocus({
 
           <ListGroup className="px-1 py-2">
             {(last || target) && (
-              <p className="px-3 pt-1 pb-2 text-[0.8125rem] text-fg-muted tabular-nums">
-                {last && <>Last {last}</>}
-                {last && target && " · "}
-                {target && (
-                  <span title={entry.recommendation?.reason}>
-                    aim <span className="text-fg">{target}</span>
-                  </span>
-                )}
-              </p>
+              <div className="px-3 pt-1 pb-2 text-[0.8125rem]">
+                <p className="text-fg-muted tabular-nums">
+                  {last && <>Last {last}</>}
+                  {last && target && " · "}
+                  {target && (
+                    <>
+                      aim <span className="text-fg">{target}</span>
+                    </>
+                  )}
+                </p>
+                {/* Why that aim — only while there's still something to aim for. */}
+                {reason && <p className="mt-0.5 text-fg-subtle">{reason}</p>}
+              </div>
             )}
             <div className="space-y-0.5">
               {entry.sets.map((set, setIndex) => (
