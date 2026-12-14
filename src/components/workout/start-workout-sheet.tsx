@@ -43,10 +43,23 @@ export function StartWorkoutLauncher({
   variant,
 }: {
   sources: StartSourcesDTO;
-  variant: "hero" | "button";
+  /** "icon": a round + button for page headers (quiet-lists design). */
+  variant: "hero" | "button" | "icon";
 }) {
   const [open, setOpen] = useState(false);
   const { start, busy, error } = useStartWorkout();
+
+  if (sources.active && variant === "icon") {
+    return (
+      <Link
+        href="/workouts/active"
+        className="inline-flex h-9 items-center gap-1.5 rounded-full bg-accent-strong px-3.5 text-sm font-medium text-white"
+      >
+        <Play className="size-3.5 fill-current" aria-hidden />
+        Resume
+      </Link>
+    );
+  }
 
   if (sources.active) {
     return (
@@ -85,7 +98,16 @@ export function StartWorkoutLauncher({
 
   return (
     <>
-      {variant === "hero" ? (
+      {variant === "icon" ? (
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          aria-label="Start workout"
+          className="flex size-9 items-center justify-center rounded-full bg-accent-strong text-white transition-transform active:scale-95"
+        >
+          <Plus className="size-5" aria-hidden />
+        </button>
+      ) : variant === "hero" ? (
         <button
           type="button"
           onClick={() => setOpen(true)}

@@ -14,8 +14,10 @@ import {
 import { measureSessions } from "@/lib/analytics/session-metrics";
 import type { MeasuredSession } from "@/lib/analytics/types";
 import { MUSCLE_GROUP_LABELS, PR_TYPE_LABELS } from "@/lib/constants";
+import { formatMonthYear, weekdayAndDay } from "@/lib/dates";
 import { setVolumeKg } from "@/lib/formulas";
 import { prisma } from "@/lib/prisma";
+import { startOfZonedDay, zonedParts } from "@/lib/timezone";
 import { formatWeight } from "@/lib/utils";
 import type {
   CurrentPRDTO,
@@ -24,6 +26,7 @@ import type {
   SessionPointDTO,
   TimelineEventDTO,
   TimelineMonthDTO,
+  TimelinePageDTO,
 } from "@/types/analytics";
 import type { MuscleGroup } from "@prisma/client";
 import { getOwnerUser } from "./user";
@@ -626,56 +629,72 @@ export async function getTrainingReview(
 
 // ── Timeline ──────────────────────────────────────────────────────────
 
-export async function getTimeline(): Promise<TimelineMonthDTO[]> {
+/** Whole months per page; "Show earlier months" loads the next page. */
+export const TIMELINE_MONTHS_PER_PAGE = 4;
+
+/**
+ * A page of the training journal: the newest `TIMELINE_MONTHS_PER_PAGE`
+ * calendar months (in the user's zone) that start before `before`. Pages
+ * always cut at a month boundary, so a month is never split.
+ */
+export async function getTimeline(
+  timeZone: string,
+  before?: Date,
+): Promise<TimelinePageDTO> {
   const user = await getOwnerUser();
-  const workouts = await prisma.workout.findMany({
-    where: { userId: user.id, completedAt: { not: null }, deletedAt: null },
+  const base = { userId: user.id, completedAt: { not: null }, deletedAt: null } as const;
+
+  const newest = await prisma.workout.findFirst({
+    where: { ...base, ...(before ? { date: { lt: before } } : {}) },
     orderBy: { date: "desc" },
-    include: {
-      exercises: { include: { sets: { select: { type: true, weightKg: true, reps: true } } } },
-      records: {
-        where: { isBaseline: false },
-        include: { exercise: { select: { name: true } } },
-        orderBy: { value: "desc" },
-      },
-    },
+    select: { date: true },
   });
+  if (!newest) return { months: [], nextCursor: null };
+
+  const top = zonedParts(newest.date, timeZone);
+  const firstMonth = top.year * 12 + (top.month - 1) - (TIMELINE_MONTHS_PER_PAGE - 1);
+  const cutoff = startOfZonedDay(Math.floor(firstMonth / 12), (firstMonth % 12) + 1, 1, timeZone);
+
+  const [workouts, older] = await Promise.all([
+    prisma.workout.findMany({
+      where: { ...base, date: { gte: cutoff, ...(before ? { lt: before } : {}) } },
+      orderBy: { date: "desc" },
+      select: {
+        id: true,
+        date: true,
+        name: true,
+        location: true,
+        durationMin: true,
+        notes: true,
+        exercises: { select: { _count: { select: { sets: true } } } },
+        _count: { select: { records: { where: { isBaseline: false } } } },
+      },
+    }),
+    prisma.workout.findFirst({ where: { ...base, date: { lt: cutoff } }, select: { id: true } }),
+  ]);
 
   const months = new Map<string, TimelineMonthDTO>();
   for (const workout of workouts) {
-    const label = workout.date.toLocaleDateString("en-GB", {
-      month: "long",
-      year: "numeric",
-    });
-    const sets = workout.exercises.flatMap((entry) => entry.sets);
-    const volumeKg = Math.round(
-      sets
-        .filter((set) => set.type !== "WARMUP")
-        .reduce((sum, set) => sum + setVolumeKg(set.weightKg, set.reps), 0),
-    );
+    const label = formatMonthYear(workout.date, timeZone);
+    const { weekday, day } = weekdayAndDay(workout.date, timeZone);
     const event: TimelineEventDTO = {
       kind: "workout",
       id: workout.id,
       date: workout.date.toISOString(),
+      weekday,
+      dayOfMonth: day,
       name: workout.name,
       location: workout.location,
       durationMin: workout.durationMin,
       exerciseCount: workout.exercises.length,
-      setCount: sets.length,
-      volumeKg,
+      setCount: workout.exercises.reduce((sum, entry) => sum + entry._count.sets, 0),
       notes: workout.notes,
-      prs: workout.records.map((record) => ({
-        exerciseName: record.exercise.name,
-        type: record.type,
-      })),
+      prCount: workout._count.records,
     };
-    const month =
-      months.get(label) ??
-      ({ label, workouts: 0, volumeKg: 0, events: [] } satisfies TimelineMonthDTO);
+    const month = months.get(label) ?? { label, workouts: 0, events: [] };
     month.workouts += 1;
-    month.volumeKg += volumeKg;
     month.events.push(event);
     months.set(label, month);
   }
-  return [...months.values()];
+  return { months: [...months.values()], nextCursor: older ? cutoff.toISOString() : null };
 }

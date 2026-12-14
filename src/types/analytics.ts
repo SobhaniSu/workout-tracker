@@ -74,19 +74,28 @@ export type TimelineEventDTO = {
   kind: "workout";
   id: string;
   date: string;
+  /** Date column, already in the user's zone: "Mon" / 14. */
+  weekday: string;
+  dayOfMonth: number;
   name: string;
   location: string | null;
   durationMin: number | null;
   exerciseCount: number;
   setCount: number;
-  volumeKg: number;
   notes: string | null;
-  prs: { exerciseName: string; type: PersonalRecordType }[];
+  /** Records set (baselines excluded). */
+  prCount: number;
 };
 
 export type TimelineMonthDTO = {
+  /** "December 2026", in the user's zone. */
   label: string;
   workouts: number;
-  volumeKg: number;
   events: TimelineEventDTO[];
+};
+
+/** A page of whole months; `nextCursor` loads the months before it. */
+export type TimelinePageDTO = {
+  months: TimelineMonthDTO[];
+  nextCursor: string | null;
 };

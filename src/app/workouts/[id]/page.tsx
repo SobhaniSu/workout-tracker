@@ -1,157 +1,180 @@
-import { ChevronLeft, MapPin, Trophy } from "lucide-react";
+import { ChevronLeft, Trophy } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { Badge } from "@/components/ui/badge";
+import { ListGroup, ListRow } from "@/components/ui/list";
+import { PageHeader } from "@/components/ui/page-header";
 import { WorkoutActions } from "@/components/workout/workout-actions";
+import { compareTopSets, describeComparison, formatSetsCompact } from "@/lib/compare";
 import { PR_TYPE_LABELS } from "@/lib/constants";
+import { formatDayLabel, formatFullDate } from "@/lib/dates";
 import { setVolumeKg } from "@/lib/formulas";
-import {
-  cn,
-  formatVolumeKg,
-  formatWeight,
-  plural,
-  setTypeLabels,
-} from "@/lib/utils";
-import { getWorkoutPRs } from "@/server/services/prs";
+import { cn, formatWeight, setTypeLabels } from "@/lib/utils";
 import { getTemplates } from "@/server/services/templates";
-import { getWorkoutForLogging } from "@/server/services/workouts";
-import type { PersonalRecordType } from "@prisma/client";
+import { getWorkoutDetail } from "@/server/services/workouts";
+import { getUserTimeZone } from "@/server/timezone";
 
 export const metadata: Metadata = { title: "Workout" };
 export const dynamic = "force-dynamic";
 
+const TONE_CLASS = {
+  up: "text-success",
+  down: "text-fg-muted",
+  neutral: "text-fg-subtle",
+} as const;
+
+// A finished workout (v1.2 quiet lists): a stat strip, then one group per
+// exercise — header with the change vs the previous session, the sets with
+// their records, and a "Last time" line for context.
 export default async function WorkoutDetailPage({
   params,
 }: {
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const workout = await getWorkoutForLogging(id);
+  const [workout, timeZone] = await Promise.all([getWorkoutDetail(id), getUserTimeZone()]);
   if (!workout) notFound();
   if (!workout.completed) redirect("/workouts/active");
   const { active: activeTemplates } = await getTemplates();
-  // Baselines are stored but not celebrated — badges mark real improvements.
-  const prs = (await getWorkoutPRs(id)).filter((pr) => !pr.isBaseline);
-  // A single set can hold several records (e.g. heaviest weight AND best e1RM).
-  const prsBySet = new Map<string, PersonalRecordType[]>();
-  for (const pr of prs) {
-    if (!pr.setId) continue;
-    prsBySet.set(pr.setId, [...(prsBySet.get(pr.setId) ?? []), pr.type]);
-  }
+  const now = new Date();
 
   const allSets = workout.entries.flatMap((entry) => entry.sets);
   const volumeKg = allSets
     .filter((set) => set.type !== "WARMUP")
     .reduce((sum, set) => sum + setVolumeKg(set.weightKg, set.reps), 0);
+  const recordCount = allSets.reduce((sum, set) => sum + set.records.length, 0);
 
-  const dateLabel = new Date(workout.startedAt).toLocaleDateString("en-GB", {
-    weekday: "long",
-    day: "numeric",
-    month: "long",
-  });
+  const stats = [
+    workout.durationMin ? { value: String(workout.durationMin), unit: "min", label: "Duration" } : null,
+    { value: String(allSets.length), unit: "", label: "Sets" },
+    { value: Math.round(volumeKg).toLocaleString("en-GB"), unit: "kg", label: "Volume" },
+    recordCount > 0
+      ? { value: String(recordCount), unit: "", label: recordCount === 1 ? "Record" : "Records" }
+      : null,
+  ].filter((stat) => stat !== null);
 
   return (
-    <>
-      <header className="mb-6">
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex min-w-0 items-center gap-2">
-            <Link
-              href="/workouts"
-              aria-label="Back to workouts"
-              className="flex size-8 shrink-0 items-center justify-center rounded-lg text-fg-muted hover:bg-surface hover:text-fg"
-            >
-              <ChevronLeft className="size-5" />
-            </Link>
-            <div className="min-w-0">
-              <h1 className="truncate text-2xl font-semibold tracking-tight">
-                {workout.name}
-              </h1>
-              <p className="flex min-w-0 items-center gap-1.5 text-sm text-fg-muted">
-                <span className="shrink-0">{dateLabel}</span>
-                {workout.location && (
-                  <>
-                    <MapPin className="size-3.5 shrink-0" aria-hidden="true" />
-                    <span className="truncate">{workout.location}</span>
-                  </>
-                )}
-              </p>
-            </div>
-          </div>
-          <WorkoutActions
-            workoutId={workout.id}
-            location={workout.location}
-            templates={activeTemplates.map((t) => ({ id: t.id, name: t.name }))}
-          />
-        </div>
-        <p className="mt-3 text-sm text-fg-muted">
-          {workout.durationMin ? `${workout.durationMin} min · ` : ""}
-          {plural(workout.entries.length, "exercise")} ·{" "}
-          {plural(allSets.length, "set")} · {formatVolumeKg(volumeKg)}
-          {prs.length > 0 && (
-            <span className="ml-2 inline-flex items-center gap-1 text-warning">
-              <Trophy className="size-3.5" />
-              {prs.length} PR{prs.length > 1 ? "s" : ""}
-            </span>
-          )}
-        </p>
-      </header>
+    <div className="mx-auto max-w-2xl">
+      <div className="-mt-2 mb-3 flex items-center justify-between">
+        <Link
+          href="/workouts"
+          className="-ml-2 flex items-center rounded-lg py-1 pr-2 text-[0.9375rem] text-accent hover:text-accent-hover"
+        >
+          <ChevronLeft className="size-5" aria-hidden />
+          Workouts
+        </Link>
+        <WorkoutActions
+          workoutId={workout.id}
+          location={workout.location}
+          templates={activeTemplates.map((t) => ({ id: t.id, name: t.name }))}
+        />
+      </div>
 
-      <div className="space-y-3">
-        {workout.entries.map((entry) => (
-          <section
-            key={entry.id}
-            className={cn(
-              "rounded-card border border-border bg-surface px-4 py-3.5",
-              entry.supersetGroup !== null && "border-l-2 border-l-accent/70",
-            )}
+      <PageHeader
+        eyebrow={[formatFullDate(new Date(workout.date), now, timeZone), workout.location]
+          .filter(Boolean)
+          .join(" · ")}
+        title={workout.name}
+      />
+
+      <ListGroup className="mb-7 grid auto-cols-fr grid-flow-col py-3">
+        {stats.map((stat, index) => (
+          <div
+            key={stat.label}
+            className={cn("px-2 text-center", index > 0 && "border-l border-border")}
           >
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="text-sm font-semibold tracking-tight">
-                {entry.exercise.name}
-              </h2>
-              {entry.supersetGroup !== null && (
-                <Badge variant="accent">Superset</Badge>
-              )}
+            <div className="text-[1.0625rem] font-semibold tabular-nums">
+              {stat.value}
+              {stat.unit && <span className="ml-0.5 text-xs font-normal text-fg-muted">{stat.unit}</span>}
             </div>
-            {entry.notes && (
-              <p className="mt-1 text-xs text-fg-subtle">{entry.notes}</p>
-            )}
-            <div className="mt-2.5 space-y-1">
-              {entry.sets.map((set, index) => {
-                const labels = setTypeLabels(entry.sets.map((s) => s.type));
-                const setPRs = prsBySet.get(set.id) ?? [];
-                return (
+            <div className="mt-0.5 text-xs text-fg-muted">{stat.label}</div>
+          </div>
+        ))}
+      </ListGroup>
+
+      {workout.notes && (
+        <p className="-mt-3 mb-7 px-1 text-sm leading-relaxed text-fg-muted">{workout.notes}</p>
+      )}
+
+      <div className="space-y-4">
+        {workout.entries.map((entry) => {
+          const change = describeComparison(
+            compareTopSets(entry.sets, entry.previous?.sets ?? null),
+          );
+          const labels = setTypeLabels(entry.sets.map((set) => set.type));
+          const subtitle = [entry.supersetGroup !== null ? "Superset" : null, entry.notes]
+            .filter(Boolean)
+            .join(" · ");
+          return (
+            <ListGroup key={entry.id}>
+              <ListRow
+                href={`/exercises/${entry.exercise.id}`}
+                title={<span className="font-semibold">{entry.exercise.name}</span>}
+                subtitle={subtitle || undefined}
+                trailing={
+                  <span
+                    className={cn("shrink-0 text-[0.8125rem] font-medium", TONE_CLASS[change.tone])}
+                  >
+                    {change.label}
+                  </span>
+                }
+              />
+              <div className="border-t border-border py-1.5">
+                {entry.sets.map((set, index) => (
                   <div
                     key={set.id}
-                    className={cn(
-                      "flex flex-wrap items-center gap-x-3 gap-y-1 text-sm tabular-nums",
-                      set.type === "WARMUP" && "opacity-50",
-                    )}
+                    className="flex items-center gap-3 px-4 py-1.5 text-[0.9375rem] tabular-nums"
                   >
-                    <span className="w-5 text-xs font-semibold text-fg-subtle">
+                    <span className="w-5 shrink-0 text-xs font-semibold text-fg-subtle">
                       {labels[index]}
                     </span>
-                    <span className="font-medium">
+                    <span
+                      className={cn(
+                        "shrink-0 font-medium",
+                        set.type === "WARMUP" && "font-normal text-fg-muted",
+                      )}
+                    >
                       {formatWeight(set.weightKg)}
                       {set.weightKg ? " kg" : ""} × {set.reps}
                     </span>
                     {set.rpe !== null && (
                       <span className="text-xs text-fg-subtle">@{set.rpe}</span>
                     )}
-                    {setPRs.map((type) => (
-                      <Badge key={type} variant="accent" className="gap-1">
-                        <Trophy className="size-3" />
-                        {PR_TYPE_LABELS[type]}
-                      </Badge>
-                    ))}
+                    {set.records.length > 0 && (
+                      <span className="ml-auto flex flex-wrap justify-end gap-x-2 gap-y-0.5 text-xs text-warning">
+                        {set.records.map((type) => (
+                          <span key={type} className="flex items-center gap-1">
+                            <Trophy className="size-3.5" aria-hidden />
+                            {PR_TYPE_LABELS[type]}
+                          </span>
+                        ))}
+                      </span>
+                    )}
                   </div>
-                );
-              })}
-            </div>
-          </section>
-        ))}
+                ))}
+              </div>
+              {entry.previous && (
+                <div className="flex items-baseline justify-between gap-3 border-t border-border px-4 py-2.5 text-[0.8125rem] text-fg-muted">
+                  <span className="shrink-0">
+                    Last time · {formatDayLabel(entry.previous.date, now, timeZone)}
+                  </span>
+                  <span className="text-right tabular-nums">
+                    {/* Wrap between weight groups, never inside one. */}
+                    {formatSetsCompact(entry.previous.sets)
+                      .split(" · ")
+                      .map((group, index) => (
+                        <span key={index}>
+                          {index > 0 && " · "}
+                          <span className="whitespace-nowrap">{group}</span>
+                        </span>
+                      ))}
+                  </span>
+                </div>
+              )}
+            </ListGroup>
+          );
+        })}
       </div>
-    </>
+    </div>
   );
 }

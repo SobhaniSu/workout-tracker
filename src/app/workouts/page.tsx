@@ -6,31 +6,30 @@ import { PageHeader } from "@/components/ui/page-header";
 import { StartWorkoutLauncher } from "@/components/workout/start-workout-sheet";
 import { getTimeline } from "@/server/services/analytics";
 import { getStartSources } from "@/server/services/workouts";
+import { getUserTimeZone } from "@/server/timezone";
 
-export const metadata: Metadata = { title: "Timeline" };
+export const metadata: Metadata = { title: "Workouts" };
 export const dynamic = "force-dynamic";
 
-export default async function TimelinePage() {
-  const [sources, months] = await Promise.all([
-    getStartSources(),
-    getTimeline(),
-  ]);
+export default async function WorkoutsPage() {
+  const timeZone = await getUserTimeZone();
+  const [sources, page] = await Promise.all([getStartSources(), getTimeline(timeZone)]);
 
   return (
-    <>
-      <PageHeader title="Timeline" description="Your training journal">
-        <StartWorkoutLauncher sources={sources} variant="button" />
+    <div className="mx-auto max-w-2xl">
+      <PageHeader title="Workouts">
+        <StartWorkoutLauncher sources={sources} variant="icon" />
       </PageHeader>
 
-      {months.length === 0 ? (
+      {page.months.length === 0 ? (
         <EmptyState
           icon={Dumbbell}
-          title="Nothing logged yet"
-          description="Start your first workout — every session, record, and note lands here as a training journal."
+          title="Your training journal starts here"
+          description="Every session you finish, with its records and notes, shows up here by month."
         />
       ) : (
-        <TimelineView months={months} />
+        <TimelineView initial={page} />
       )}
-    </>
+    </div>
   );
 }

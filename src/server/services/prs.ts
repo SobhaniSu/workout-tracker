@@ -7,15 +7,6 @@ import type { Prisma } from "@prisma/client";
 
 type Tx = Prisma.TransactionClient;
 
-/** PRs achieved in one workout, for detail pages and summaries. */
-export async function getWorkoutPRs(workoutId: string) {
-  return prisma.personalRecord.findMany({
-    where: { workoutId },
-    include: { exercise: { select: { name: true } } },
-    orderBy: { value: "desc" },
-  });
-}
-
 /** Completed sessions for one exercise in PR-engine shape (merged per workout). */
 export async function buildExerciseSessions(
   db: Tx | typeof prisma,

@@ -154,7 +154,10 @@ Key decisions:
   priority PR > improvement > neglect > balance > consistency, capped at 3.
 - The timeline renders a **union of event kinds** (workout today; body
   metrics, photos, goals later) grouped by month — new kinds are new cases,
-  not a redesign.
+  not a redesign. Since v1.3 it loads **4 whole months per page** (in the
+  user's zone) and "Show earlier months" fetches the next page via
+  `server/actions/timeline.ts`; the cursor is the start of the oldest
+  loaded month, so a month is never split across pages.
 - `prisma/dev-data.ts` (`npm run db:sample` / `db:sample:remove`) generates
   16 weeks of deterministic, tagged sample history for development.
 
@@ -376,8 +379,22 @@ Settings / Apple Health) over a bold, single-focus layout. Rules:
   tap repeats its latest session), week strip + "N of usual"
   (`lib/week.ts`, 8-week average) + streak, two insights, three recent
   workouts with "Today/Yesterday" labels.
+- **Workouts** (v1.3, `app/workouts/page.tsx`): one `ListSection` per
+  month ("10 workouts"), rows with a weekday/day date column
+  (`ListRow leading`), "N exercises · duration · location", a trophy with
+  the record count. A round "+" (`StartWorkoutLauncher variant="icon"`)
+  opens the start sheet.
+- **Workout page** (v1.3, `app/workouts/[id]/page.tsx`,
+  `getWorkoutDetail`): eyebrow date (user's zone) + location, a stat strip
+  (duration, sets, volume, records), one group per exercise: the name with
+  the change vs last time, the sets with their records, and a "Last time"
+  line. "Last time" is the exercise's session **strictly before this
+  workout's date**, so an old workout compares with what came before it.
+  The change compares top sets (`lib/compare.ts`: heaviest working set,
+  then reps; bodyweight = 0 kg): "+2.5 kg", "+1 rep", "Same as last time",
+  "First time".
 - Rollout is screen by screen; screens not yet redone keep the old
-  card style until their turn.
+  card style until their turn (next: Exercises, Progress, logging).
 
 ## Export & backup
 
@@ -415,8 +432,9 @@ Import page (hard delete + PR replay); dev sample data uses the
 | Import preview, 600-workout export (44 KB) | 78 ms |
 | Full JSON export incl. integrity audit | 38 ms |
 
-Scaling notes (documented, not pre-solved): the timeline loads all history —
-at ~1,000+ workouts move to month-windowed queries; `getInsightFeed`'s 90-day
+Scaling notes (documented, not pre-solved): the timeline is month-paged since
+v1.3 (it loaded all history before; with 677 imported workouts that was
+~180 KB and the slowest page); `getInsightFeed`'s 90-day
 in-memory pass and the import commit's sequential creates are the next
 candidates. Nothing is worth optimizing at current or near-term scale.
 

@@ -46,6 +46,7 @@ export type ListIconTone = keyof typeof ICON_TONES;
 export function ListRow({
   href,
   icon: Icon,
+  leading,
   tone = "neutral",
   title,
   subtitle,
@@ -54,6 +55,8 @@ export function ListRow({
 }: {
   href?: string;
   icon?: LucideIcon;
+  /** Custom 2rem-wide leading element (e.g. a date column) instead of an icon. */
+  leading?: React.ReactNode;
   tone?: ListIconTone;
   title: React.ReactNode;
   subtitle?: React.ReactNode;
@@ -73,6 +76,7 @@ export function ListRow({
           <Icon className="size-4" aria-hidden />
         </span>
       )}
+      {!Icon && leading && <span className="flex w-8 shrink-0 justify-center">{leading}</span>}
       <span className="min-w-0 flex-1">
         <span className="block text-[0.9375rem] leading-snug">{title}</span>
         {subtitle && (
@@ -92,7 +96,7 @@ export function ListRow({
   const className = cn(
     "relative flex min-h-12 items-center gap-3 px-4 py-3",
     "before:absolute before:top-0 before:right-0 before:h-px before:bg-border first:before:hidden",
-    Icon ? "before:left-15" : "before:left-4",
+    Icon || leading ? "before:left-15" : "before:left-4",
   );
 
   return href ? (

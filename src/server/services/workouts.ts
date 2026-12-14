@@ -9,11 +9,12 @@ import type {
   EntryDTO,
   HistoryItemDTO,
   NextUpDTO,
+  WorkoutDetailDTO,
   SetDTO,
   StartSourceDTO,
   WorkoutSummaryDTO,
 } from "@/types/workout";
-import type { Prisma, SetType } from "@prisma/client";
+import type { PersonalRecordType, Prisma, SetType } from "@prisma/client";
 import { applyRecommendationToPlan } from "@/lib/prefill-core";
 import { recommendNextSession } from "@/lib/analytics/recommendation";
 import { checkExerciseGoals } from "./goals";
@@ -223,6 +224,87 @@ export async function getStartSources() {
       name: template.name,
       exerciseCount: template.exercises.length,
     })),
+  };
+}
+
+/**
+ * A finished workout's read-only page: sets with the records they hold, and
+ * for each exercise its session strictly before this workout — so an old
+ * workout compares with what came before it, not with today.
+ */
+export async function getWorkoutDetail(workoutId: string): Promise<WorkoutDetailDTO | null> {
+  const user = await getOwnerUser();
+  const workout = await prisma.workout.findFirst({
+    where: { id: workoutId, userId: user.id, deletedAt: null },
+    include: {
+      exercises: {
+        orderBy: { order: "asc" },
+        include: {
+          exercise: { select: { id: true, name: true } },
+          sets: { orderBy: { order: "asc" } },
+        },
+      },
+      records: { where: { isBaseline: false }, select: { setId: true, type: true } },
+    },
+  });
+  if (!workout) return null;
+
+  const recordsBySet = new Map<string, PersonalRecordType[]>();
+  for (const record of workout.records) {
+    if (!record.setId) continue;
+    recordsBySet.set(record.setId, [...(recordsBySet.get(record.setId) ?? []), record.type]);
+  }
+
+  const previous = await Promise.all(
+    workout.exercises.map((entry) =>
+      prisma.workoutExercise.findFirst({
+        where: {
+          exerciseId: entry.exerciseId,
+          workout: {
+            userId: user.id,
+            completedAt: { not: null },
+            deletedAt: null,
+            date: { lt: workout.date },
+          },
+        },
+        orderBy: { workout: { date: "desc" } },
+        select: {
+          workout: { select: { date: true } },
+          sets: { orderBy: { order: "asc" }, select: { type: true, weightKg: true, reps: true } },
+        },
+      }),
+    ),
+  );
+
+  return {
+    id: workout.id,
+    name: workout.name,
+    location: workout.location,
+    notes: workout.notes,
+    date: workout.date.toISOString(),
+    completed: workout.completedAt !== null,
+    durationMin: workout.durationMin,
+    entries: workout.exercises.map((entry, index) => {
+      const before = previous[index];
+      return {
+        id: entry.id,
+        exercise: entry.exercise,
+        notes: entry.notes,
+        supersetGroup: entry.supersetGroup,
+        sets: entry.sets.map((set) => ({
+          id: set.id,
+          type: set.type,
+          weightKg: set.weightKg,
+          reps: set.reps,
+          rpe: set.rpe,
+          records: recordsBySet.get(set.id) ?? [],
+        })),
+        previous:
+          before && before.sets.length > 0
+            ? { date: before.workout.date.toISOString(), sets: before.sets }
+            : null,
+      };
+    }),
   };
 }
 

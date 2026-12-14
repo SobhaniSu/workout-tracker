@@ -2,7 +2,7 @@
 
 // Detail-page menu: duplicate (first-class), edit, location, template sync,
 // delete.
-import { EllipsisVertical, Loader2 } from "lucide-react";
+import { Ellipsis, Loader2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -105,12 +105,12 @@ export function WorkoutActions({
         type="button"
         aria-label="Workout options"
         onClick={() => setOpen((value) => !value)}
-        className="flex size-9 items-center justify-center rounded-field border border-border text-fg-muted hover:bg-surface-2 hover:text-fg"
+        className="flex size-9 items-center justify-center rounded-full bg-surface-2 text-fg-muted transition-colors hover:text-fg"
       >
         {busy ? (
           <Loader2 className="size-4 animate-spin" />
         ) : (
-          <EllipsisVertical className="size-4" />
+          <Ellipsis className="size-[1.125rem]" />
         )}
       </button>
       <Menu open={open} onClose={() => setOpen(false)}>

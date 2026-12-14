@@ -72,8 +72,21 @@ export function formatDayLabel(iso: string, now: Date, timeZone: string): string
   return day.year === today.year ? label : `${label} ${day.year}`;
 }
 
-/** "Wednesday 8 July" — deterministic for the same hydration reason. */
-export function formatLongDate(iso: string): string {
-  const date = new Date(iso);
-  return `${WEEKDAYS_LONG[date.getDay()]} ${date.getDate()} ${MONTHS_LONG[date.getMonth()]}`;
+/** "December 2026" — the calendar month in the user's zone. */
+export function formatMonthYear(date: Date, timeZone: string): string {
+  const p = zonedParts(date, timeZone);
+  return `${MONTHS_LONG[p.month - 1]} ${p.year}`;
+}
+
+/** { weekday: "Mon", day: 14 } in the user's zone — the timeline's date column. */
+export function weekdayAndDay(date: Date, timeZone: string): { weekday: string; day: number } {
+  const p = zonedParts(date, timeZone);
+  return { weekday: WEEKDAYS[p.weekday], day: p.day };
+}
+
+/** "Monday, 14 December" (+ year when not this year), in the user's zone. */
+export function formatFullDate(date: Date, now: Date, timeZone: string): string {
+  const p = zonedParts(date, timeZone);
+  const label = `${WEEKDAYS_LONG[p.weekday]}, ${p.day} ${MONTHS_LONG[p.month - 1]}`;
+  return p.year === zonedParts(now, timeZone).year ? label : `${label} ${p.year}`;
 }

@@ -71,6 +71,34 @@ export type StartSourceDTO = {
   setCount: number;
 };
 
+/** A finished workout's read-only page, with each exercise's previous session. */
+export type WorkoutDetailDTO = {
+  id: string;
+  name: string;
+  location: string | null;
+  notes: string | null;
+  date: string;
+  completed: boolean;
+  durationMin: number | null;
+  entries: {
+    id: string;
+    exercise: { id: string; name: string };
+    notes: string | null;
+    supersetGroup: number | null;
+    sets: {
+      id: string;
+      type: SetType;
+      weightKg: number | null;
+      reps: number;
+      rpe: number | null;
+      /** Records this set holds (baselines excluded). */
+      records: PersonalRecordType[];
+    }[];
+    /** The same exercise's session before this workout (strictly earlier). */
+    previous: { date: string; sets: { type: SetType; weightKg: number | null; reps: number }[] } | null;
+  }[];
+};
+
 /** The split due next in the user's rotation (lib/next-up.ts), as its latest session. */
 export type NextUpDTO = {
   workoutId: string;
