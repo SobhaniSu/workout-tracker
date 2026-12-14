@@ -345,9 +345,11 @@ daytime visit said "Good morning".
   this Monday", not `- 7 days`, because DST weeks are 167 or 169 hours.
 - Zone-aware today: dashboard greeting, date line, "This week" count,
   streak, and the default "<Weekday> workout" name.
-- **Not yet zone-aware:** date labels in lists (`formatShortDate`/
-  `formatLongDate`, `toLocaleDateString` calls) and analytics week/month
-  buckets still use the runtime's zone. Imported workouts are stored at
+- **Not yet zone-aware:** date labels in client lists (`formatShortDate`,
+  `toLocaleDateString` calls) and the exercise page's week/month chart
+  buckets (`lib/analytics/time-buckets.ts`) still use the runtime's zone.
+  The timeline, workout and exercise pages, and Progress (v1.5) format
+  and bucket on the server in the user's zone. Imported workouts are stored at
   12:00 UTC, so they show the right day anywhere between UTC−11 and
   UTC+11; a workout logged live before 08:00 at UTC+8 would show the
   previous day in server-rendered lists. Fix together with the UI refresh,
@@ -409,10 +411,30 @@ Settings / Apple Health) over a bold, single-focus layout. Rules:
   with dates), Progress (range picker beside the label, strength and
   volume charts), History (every session newest first with its change,
   rows open the workout page), Lifetime (3×3 grid), Notes.
+- **Progress** (v1.5, `app/insights/page.tsx`, `getProgressReview`): a
+  Month / Quarter / Year switch in the URL (`?period=`, so the server
+  loads only that period; `PeriodSwitcher` dims the page while it loads).
+  `lib/progress-review.ts` takes the calendar period so far in the
+  user's zone and compares it with **the same number of days** at the
+  start of the previous one ("December so far" vs "1–14 Nov"; the whole
+  previous period once it's shorter, e.g. March vs February). Hero:
+  workouts, volume (tonnes), records with deltas. Then a bar chart
+  (volume / sets / workouts per day, week or month — buckets in the
+  user's zone), Records (one row per exercise per workout: the headline
+  record, "Top weight · 10 Dec"), Moving up (top 5 exercises whose best
+  set beat the comparison span — weighted sets by estimated 1RM,
+  bodyweight by reps, never mixed), and the full insight feed
+  (`#insights`, where Today's "More" lands). Two queries (workouts with
+  sets, records) replace the old five. "Next session targets" was
+  dropped: the logger prefills them, exercise pages show them, Today
+  shows the most overdue one. Best-set comparisons surface data
+  outliers (a misread import line reads as a big jump) — fix the data,
+  not the ranking.
 - Shared pieces: `ListRow`, `BackLink`, `ChangeLabel`, `SetsSummary`
-  (wraps between weight groups only).
+  (wraps between weight groups only), `ShowMore` (first rows + "Show
+  all"), `formatRecordValue` (`lib/record-format.ts`).
 - Rollout is screen by screen; screens not yet redone keep the old
-  card style until their turn (next: Progress, logging).
+  card style until their turn (next: logging, Settings).
 
 ## Export & backup
 

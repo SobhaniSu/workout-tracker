@@ -1,112 +1,184 @@
-import { Sparkles, Target } from "lucide-react";
+import { CalendarRange, TrendingUp, Trophy } from "lucide-react";
 import type { Metadata } from "next";
-import Link from "next/link";
-import { InsightsStrip } from "@/components/dashboard/insights-strip";
-import { ReviewSwitcher } from "@/components/insights/review-switcher";
+import { InsightList } from "@/components/dashboard/insight-list";
+import { PeriodSwitcher } from "@/components/insights/period-switcher";
+import { ProgressChart } from "@/components/insights/progress-chart";
 import { EmptyState } from "@/components/ui/empty-state";
+import { ListGroup, ListRow, ListSection } from "@/components/ui/list";
 import { PageHeader } from "@/components/ui/page-header";
-import { formatWeight } from "@/lib/utils";
-import {
-  getInsightFeed,
-  getTrainingReview,
-  getUpcomingRecommendations,
-} from "@/server/services/analytics";
+import { ShowMore } from "@/components/ui/show-more";
+import { formatCompactDate } from "@/lib/dates";
+import { describeDelta, formatTonnes, parseProgressPeriod } from "@/lib/progress-review";
+import { cn, plural } from "@/lib/utils";
+import { getInsightFeed, getProgressReview } from "@/server/services/analytics";
+import { getUserTimeZone } from "@/server/timezone";
+import type { ProgressPeriod, ProgressReviewDTO } from "@/types/analytics";
 
 export const metadata: Metadata = { title: "Progress" };
 export const dynamic = "force-dynamic";
 
-const ACTION_LABELS: Record<string, string> = {
-  increase: "Add weight",
-  "add-rep": "Add a rep",
-  repeat: "Repeat",
-  reduce: "Deload",
-  maintain: "Maintain",
+const BUCKET: Record<ProgressPeriod, "day" | "week" | "month"> = {
+  month: "day",
+  quarter: "week",
+  year: "month",
 };
 
-export default async function InsightsPage() {
-  const [feed, recommendations, month, quarter, year] = await Promise.all([
+const THIS: Record<ProgressPeriod, string> = {
+  month: "this month",
+  quarter: "this quarter",
+  year: "this year",
+};
+
+const RECORDS_SHOWN = 5;
+
+// Progress (v1.5 quiet lists): the period so far as the hero — against the
+// same days of the previous period — then its training, records and the
+// exercises moving up, and the full insight list Today links to.
+export default async function ProgressPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
+}) {
+  const period = parseProgressPeriod((await searchParams).period);
+  const timeZone = await getUserTimeZone();
+  const now = new Date();
+  const [review, insights] = await Promise.all([
+    getProgressReview(period, timeZone),
     getInsightFeed(),
-    getUpcomingRecommendations(),
-    getTrainingReview("month"),
-    getTrainingReview("quarter"),
-    getTrainingReview("year"),
   ]);
 
-  const hasData =
-    feed.length > 0 || recommendations.length > 0 || month.workouts > 0;
+  const empty =
+    review.workouts.current === 0 && review.workouts.previous === 0 && insights.length === 0;
 
   return (
-    <>
-      <PageHeader
-        title="Progress"
-        description="What your training data is telling you"
-      />
+    <div className="group/progress mx-auto max-w-2xl">
+      <PageHeader title="Progress">
+        <PeriodSwitcher period={period} />
+      </PageHeader>
 
-      {!hasData ? (
-        <EmptyState
-          icon={Sparkles}
-          title="No insights yet"
-          description="Log a few workouts (or import your history) and this page becomes your training overview — trends, plateaus, balance, and next-session targets."
-        />
-      ) : (
-        <div className="space-y-8">
-          <InsightsStrip insights={feed} title="Highlights" />
+      <div className="transition-opacity duration-200 group-has-[[data-pending]]/progress:opacity-50">
+        {empty ? (
+          <EmptyState
+            icon={CalendarRange}
+            title={`No workouts ${THIS[period]} yet`}
+            description="Log a workout, or import your history in Settings, and this page shows how the period is going: volume, records and the exercises moving up."
+          />
+        ) : (
+          <>
+            <Hero review={review} />
 
-          {recommendations.length > 0 && (
-            <section>
-              <h2 className="mb-3 text-xs font-medium tracking-wide text-fg-subtle uppercase">
-                Next session targets
-              </h2>
-              <div className="overflow-hidden rounded-card border border-border bg-surface">
-                {recommendations.map((rec, index) => (
-                  <Link
-                    key={rec.exerciseId}
-                    href={`/exercises/${rec.exerciseId}`}
-                    className={
-                      "flex items-center justify-between gap-3 px-4 py-3 hover:bg-surface-2/50" +
-                      (index > 0 ? " border-t border-border" : "")
-                    }
-                  >
-                    <span className="min-w-0">
-                      <span className="block truncate text-sm font-medium">
-                        {rec.name}
-                      </span>
-                      <span className="block truncate text-xs text-fg-subtle">
-                        {rec.reason}
-                      </span>
-                    </span>
-                    <span className="flex shrink-0 items-center gap-3">
-                      <span className="hidden text-xs text-fg-subtle sm:inline">
-                        {rec.daysSince === 0
-                          ? "today"
-                          : `${rec.daysSince}d ago`}
-                      </span>
-                      <span className="flex items-center gap-1.5 rounded-lg bg-accent-soft px-2.5 py-1 text-sm font-medium text-accent tabular-nums">
-                        <Target className="size-3.5" />
-                        {rec.targetWeightKg !== null
-                          ? `${formatWeight(rec.targetWeightKg)} kg × ${rec.targetReps}`
-                          : `${rec.targetReps} reps`}
-                      </span>
-                    </span>
-                  </Link>
-                ))}
-              </div>
-              <p className="mt-2 text-xs text-fg-subtle">
-                {ACTION_LABELS.increase}, {ACTION_LABELS["add-rep"].toLowerCase()},{" "}
-                {ACTION_LABELS.repeat.toLowerCase()} — every target comes from
-                the same deterministic engine that prefills your workouts.
-              </p>
-            </section>
-          )}
+            {review.workouts.current > 0 && (
+              <ListSection title="Training">
+                <ProgressChart buckets={review.buckets} per={BUCKET[period]} />
+              </ListSection>
+            )}
 
-          <section>
-            <h2 className="mb-3 text-xs font-medium tracking-wide text-fg-subtle uppercase">
-              Review
-            </h2>
-            <ReviewSwitcher reviews={{ month, quarter, year }} />
-          </section>
-        </div>
-      )}
-    </>
+            {review.recordRows.length > 0 && (
+              <ListSection title="Records" action={plural(review.records.current, "record")}>
+                <ShowMore
+                  initial={RECORDS_SHOWN}
+                  moreLabel={`Show all ${review.recordRows.length}`}
+                >
+                  {review.recordRows.map((row) => (
+                    <ListRow
+                      key={row.key}
+                      href={`/exercises/${row.exerciseId}`}
+                      icon={Trophy}
+                      tone="warning"
+                      title={row.name}
+                      subtitle={`${row.kind} · ${formatCompactDate(new Date(row.date), now, timeZone)}`}
+                      trailing={
+                        <span className="shrink-0 text-[0.9375rem] font-medium tabular-nums">
+                          {row.value}
+                        </span>
+                      }
+                    />
+                  ))}
+                </ShowMore>
+              </ListSection>
+            )}
+
+            {review.movers.length > 0 && (
+              <ListSection title="Moving up" action="Best set">
+                <ListGroup>
+                  {review.movers.map((mover) => (
+                    <ListRow
+                      key={mover.exerciseId}
+                      href={`/exercises/${mover.exerciseId}`}
+                      icon={TrendingUp}
+                      tone="positive"
+                      title={mover.name}
+                      subtitle={
+                        <span className="tabular-nums">
+                          {mover.from} → {mover.to}
+                        </span>
+                      }
+                      trailing={
+                        <span className="shrink-0 text-[0.9375rem] font-medium text-success tabular-nums">
+                          {mover.change}
+                        </span>
+                      }
+                    />
+                  ))}
+                </ListGroup>
+              </ListSection>
+            )}
+
+            {insights.length > 0 && (
+              <ListSection id="insights" title="Insights">
+                <InsightList insights={insights} />
+              </ListSection>
+            )}
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function Hero({ review }: { review: ProgressReviewDTO }) {
+  const stats = [
+    {
+      label: "Workouts",
+      value: String(review.workouts.current),
+      delta: describeDelta(review.workouts, "count"),
+    },
+    {
+      label: "Volume",
+      value: formatTonnes(review.volumeKg.current),
+      delta: describeDelta(review.volumeKg, "percent"),
+    },
+    {
+      label: "Records",
+      value: String(review.records.current),
+      delta: describeDelta(review.records, "count"),
+    },
+  ];
+
+  return (
+    <div className="mb-7 rounded-card bg-accent-strong px-5 py-4 text-white">
+      <div className="flex items-baseline justify-between gap-3">
+        <h2 className="text-[0.9375rem] font-semibold">{review.title} so far</h2>
+        <p className="text-[0.8125rem] text-on-accent-muted">vs {review.compareLabel}</p>
+      </div>
+      <dl className="mt-3 grid grid-cols-3 gap-3">
+        {stats.map((stat) => (
+          <div key={stat.label} className="flex flex-col">
+            <dt className="order-2 text-[0.8125rem] text-on-accent-muted">{stat.label}</dt>
+            <dd className="order-1 text-2xl leading-tight font-semibold tracking-tight tabular-nums">
+              {stat.value}
+            </dd>
+            <dd
+              className={cn(
+                "order-3 mt-1 min-h-5 text-[0.8125rem] tabular-nums",
+                stat.delta?.direction === "up" ? "font-medium text-white" : "text-on-accent-muted",
+              )}
+            >
+              {stat.delta?.label}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </div>
   );
 }

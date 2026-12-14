@@ -99,3 +99,58 @@ export type TimelinePageDTO = {
   months: TimelineMonthDTO[];
   nextCursor: string | null;
 };
+
+// ── Progress tab (v1.5) ───────────────────────────────────────────────
+
+export type ProgressPeriod = "month" | "quarter" | "year";
+
+/** One chart bar: a day (month view), a week (quarter) or a month (year). */
+export type ProgressBucketDTO = {
+  startMs: number;
+  /** "14 Dec", "6 Oct", "Jan" */
+  label: string;
+  volumeKg: number;
+  sets: number;
+  reps: number;
+  /** Workouts in the bucket. */
+  sessions: number;
+};
+
+export type ProgressStatDTO = { current: number; previous: number };
+
+/** New records of one exercise in one workout, folded into one row. */
+export type ProgressRecordRowDTO = {
+  key: string;
+  exerciseId: string;
+  name: string;
+  date: string;
+  /** The headline record: "102.75 kg × 10", "15 reps". */
+  value: string;
+  /** What the headline is: "Top weight", "Top e1RM" (a top weight usually brings a top e1RM too). */
+  kind: string;
+};
+
+/** An exercise whose best set beat the comparison span's best. */
+export type ProgressMoverDTO = {
+  exerciseId: string;
+  name: string;
+  /** "45 kg × 5" → "47.5 kg × 6" */
+  from: string;
+  to: string;
+  /** "+9%" for weighted sets, "+3 reps" for bodyweight. */
+  change: string;
+};
+
+export type ProgressReviewDTO = {
+  period: ProgressPeriod;
+  /** "December", "Q4", "2026" — shown as "December so far". */
+  title: string;
+  /** What "previous" covers: "1–14 Nov", or "November" when complete. */
+  compareLabel: string;
+  workouts: ProgressStatDTO;
+  volumeKg: ProgressStatDTO;
+  records: ProgressStatDTO;
+  buckets: ProgressBucketDTO[];
+  recordRows: ProgressRecordRowDTO[];
+  movers: ProgressMoverDTO[];
+};

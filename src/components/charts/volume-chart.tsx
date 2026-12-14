@@ -14,7 +14,8 @@ import {
 import type { VolumeBucket } from "@/lib/analytics/time-buckets";
 import { ChartTooltipCard } from "./chart-tooltip";
 
-export type VolumeMetric = "volumeKg" | "sets" | "reps";
+/** "sessions" counts workouts on the Progress tab; the exercise page doesn't offer it. */
+export type VolumeMetric = "volumeKg" | "sets" | "reps" | "sessions";
 
 export const VOLUME_METRICS: { value: VolumeMetric; label: string }[] = [
   { value: "volumeKg", label: "Volume" },
@@ -22,11 +23,19 @@ export const VOLUME_METRICS: { value: VolumeMetric; label: string }[] = [
   { value: "reps", label: "Reps" },
 ];
 
-const METRIC_LABEL: Record<VolumeMetric, string> = {
-  volumeKg: "kg",
-  sets: "sets",
-  reps: "reps",
+const METRIC_UNITS: Record<VolumeMetric, [one: string, many: string]> = {
+  volumeKg: ["kg", "kg"],
+  sets: ["set", "sets"],
+  reps: ["rep", "reps"],
+  sessions: ["workout", "workouts"],
 };
+
+/** "4,200" — or "4.2k" on an axis that reaches 10,000, so every tick reads alike. */
+function axisFormatter(max: number): (value: number) => string {
+  return max >= 10_000
+    ? (value) => (value === 0 ? "0" : `${Number((value / 1000).toFixed(1))}k`)
+    : (value) => value.toLocaleString("en-GB");
+}
 
 const AXIS_TICK = {
   fill: "var(--color-fg-subtle)",
@@ -45,14 +54,15 @@ function VolumeTooltip({
 }: TooltipProps & { metric: VolumeMetric }) {
   const bucket = payload?.[0]?.payload;
   if (!active || !bucket) return null;
+  const value = Math.round(bucket[metric]);
   return (
     <ChartTooltipCard
       title={bucket.label}
       rows={[
         {
           key: metric,
-          label: METRIC_LABEL[metric],
-          value: Math.round(bucket[metric]).toLocaleString("en-GB"),
+          label: METRIC_UNITS[metric][value === 1 ? 0 : 1],
+          value: value.toLocaleString("en-GB"),
           color: "var(--color-accent)",
         },
       ]}
@@ -63,16 +73,14 @@ function VolumeTooltip({
 export function VolumeChart({
   buckets,
   metric,
+  ariaLabel = "Training volume chart over time. Values are listed in the session history below.",
 }: {
   buckets: VolumeBucket[];
   metric: VolumeMetric;
+  ariaLabel?: string;
 }) {
   return (
-    <div
-      className="h-56 w-full"
-      role="img"
-      aria-label="Training volume chart over time. Values are listed in the session history below."
-    >
+    <div className="h-56 w-full" role="img" aria-label={ariaLabel}>
       <ResponsiveContainer width="100%" height="100%">
         <BarChart
           data={buckets}
@@ -97,7 +105,8 @@ export function VolumeChart({
             tickLine={false}
             axisLine={false}
             tickCount={4}
-            tickFormatter={(value: number) => value.toLocaleString("en-GB")}
+            allowDecimals={false}
+            tickFormatter={axisFormatter(Math.max(0, ...buckets.map((bucket) => bucket[metric])))}
           />
           <Tooltip
             content={(props: TooltipProps) => (

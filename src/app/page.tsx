@@ -120,7 +120,7 @@ export default async function TodayPage() {
             <ListSection
               title="Insights"
               action={
-                <Link href="/insights" className="font-medium text-accent hover:text-accent-hover">
+                <Link href="/insights#insights" className="font-medium text-accent hover:text-accent-hover">
                   More
                 </Link>
               }

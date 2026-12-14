@@ -7,18 +7,21 @@ import { cn } from "@/lib/utils";
 // bordered card per item.
 
 export function ListSection({
+  id,
   title,
   action,
   className,
   children,
 }: {
+  /** Anchor target, e.g. /insights#insights. */
+  id?: string;
   title?: React.ReactNode;
   action?: React.ReactNode;
   className?: string;
   children: React.ReactNode;
 }) {
   return (
-    <section className={cn("mb-7", className)}>
+    <section id={id} className={cn("mb-7 scroll-mt-6", className)}>
       {(title || action) && (
         <div className="mb-2 flex items-baseline justify-between gap-3 px-1">
           {title && <h2 className="text-[0.8125rem] font-medium text-fg-muted">{title}</h2>}

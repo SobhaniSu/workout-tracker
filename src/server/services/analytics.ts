@@ -17,12 +17,19 @@ import { MUSCLE_GROUP_LABELS, PR_TYPE_LABELS } from "@/lib/constants";
 import { formatMonthYear, weekdayAndDay } from "@/lib/dates";
 import { setVolumeKg } from "@/lib/formulas";
 import { prisma } from "@/lib/prisma";
+import {
+  buildProgressReview,
+  progressWindow,
+  startOfDay,
+} from "@/lib/progress-review";
 import { startOfZonedDay, zonedParts } from "@/lib/timezone";
 import { formatWeight } from "@/lib/utils";
 import type {
   CurrentPRDTO,
   DashboardInsightDTO,
   ExerciseAnalyticsDTO,
+  ProgressPeriod,
+  ProgressReviewDTO,
   SessionPointDTO,
   TimelineEventDTO,
   TimelineMonthDTO,
@@ -385,144 +392,32 @@ export async function getInsightFeed(): Promise<DashboardInsightDTO[]> {
   return insights;
 }
 
-// ── Upcoming recommendations ──────────────────────────────────────────
+// ── Progress review ───────────────────────────────────────────────────
 
-export async function getUpcomingRecommendations(limit = 6): Promise<
-  {
-    exerciseId: string;
-    name: string;
-    daysSince: number;
-    action: Recommendation["action"];
-    targetWeightKg: number | null;
-    targetReps: number;
-    reason: string;
-  }[]
-> {
+/**
+ * One period so far vs the same days of the previous period (see
+ * lib/progress-review.ts). Two queries cover both spans: completed workouts
+ * with their working-set data, and the records set in them. A year review
+ * reads ~2 years of sets; month and quarter far less.
+ */
+export async function getProgressReview(
+  period: ProgressPeriod,
+  timeZone: string,
+): Promise<ProgressReviewDTO> {
   const user = await getOwnerUser();
-  const now = new Date();
-  const since = new Date(now.getTime() - 28 * DAY_MS);
-  const entries = await prisma.workoutExercise.findMany({
-    where: {
-      workout: {
-        userId: user.id,
-        completedAt: { not: null },
-        deletedAt: null,
-        date: { gte: since },
-      },
-    },
-    include: {
-      exercise: { select: { id: true, name: true } },
-      sets: {
-        where: { completedAt: { not: null } },
-        select: { type: true, weightKg: true, reps: true },
-      },
-      workout: { select: { date: true } },
-    },
-    orderBy: { workout: { date: "asc" } },
-  });
-
-  const perExercise = new Map<
-    string,
-    { name: string; sessions: MeasuredSession[]; lastDate: Date }
-  >();
-  for (const entry of entries) {
-    if (entry.sets.length === 0) continue;
-    const bucket = perExercise.get(entry.exercise.id) ?? {
-      name: entry.exercise.name,
-      sessions: [],
-      lastDate: entry.workout.date,
-    };
-    bucket.sessions.push(
-      ...measureSessions([{ date: entry.workout.date, sets: entry.sets }]),
-    );
-    bucket.lastDate = entry.workout.date;
-    perExercise.set(entry.exercise.id, bucket);
-  }
-
-  const rows = [];
-  for (const [exerciseId, { name, sessions, lastDate }] of perExercise) {
-    if (sessions.length < 2) continue;
-    const recommendation = recommendNextSession(sessions);
-    if (!recommendation) continue;
-    rows.push({
-      exerciseId,
-      name,
-      daysSince: Math.floor((now.getTime() - lastDate.getTime()) / DAY_MS),
-      action: recommendation.action,
-      targetWeightKg: recommendation.targetWeightKg,
-      targetReps: recommendation.targetReps,
-      reason: recommendation.reason,
-    });
-  }
-  return rows.sort((a, b) => b.daysSince - a.daysSince).slice(0, limit);
-}
-
-// ── Periodic reviews ──────────────────────────────────────────────────
-
-export type ReviewPeriod = "month" | "quarter" | "year";
-
-export type TrainingReviewDTO = {
-  period: ReviewPeriod;
-  label: string;
-  previousLabel: string;
-  workouts: number;
-  volumeKg: number;
-  prCount: number;
-  previous: { workouts: number; volumeKg: number; prCount: number };
-  mostTrained: { name: string; sessions: number } | null;
-  mostImproved: { id: string; name: string; pct: number } | null;
-};
-
-function periodBounds(period: ReviewPeriod, now: Date) {
-  const year = now.getFullYear();
-  if (period === "month") {
-    const start = new Date(year, now.getMonth(), 1);
-    const prevStart = new Date(year, now.getMonth() - 1, 1);
-    const label = now.toLocaleDateString("en-GB", { month: "long", year: "numeric" });
-    const previousLabel = prevStart.toLocaleDateString("en-GB", {
-      month: "long",
-      year: "numeric",
-    });
-    return { start, prevStart, label, previousLabel };
-  }
-  if (period === "quarter") {
-    const quarter = Math.floor(now.getMonth() / 3);
-    const start = new Date(year, quarter * 3, 1);
-    const prevStart = new Date(year, quarter * 3 - 3, 1);
-    return {
-      start,
-      prevStart,
-      label: `Q${quarter + 1} ${year}`,
-      previousLabel: `Q${((quarter + 3) % 4) + 1} ${prevStart.getFullYear()}`,
-    };
-  }
-  return {
-    start: new Date(year, 0, 1),
-    prevStart: new Date(year - 1, 0, 1),
-    label: String(year),
-    previousLabel: String(year - 1),
+  const window = progressWindow(period, new Date(), timeZone);
+  const range = {
+    gte: startOfDay(window.prevStart, timeZone),
+    lt: startOfDay(window.end, timeZone),
   };
-}
 
-export async function getTrainingReview(
-  period: ReviewPeriod,
-): Promise<TrainingReviewDTO> {
-  const user = await getOwnerUser();
-  const now = new Date();
-  const { start, prevStart, label, previousLabel } = periodBounds(period, now);
-
-  const [workouts, prCount, prevPrCount] = await Promise.all([
+  const [workouts, records] = await Promise.all([
     prisma.workout.findMany({
-      where: {
-        userId: user.id,
-        completedAt: { not: null },
-        deletedAt: null,
-        date: { gte: prevStart },
-      },
-      orderBy: { date: "asc" },
-      include: {
+      where: { userId: user.id, completedAt: { not: null }, deletedAt: null, date: range },
+      select: {
+        date: true,
         exercises: {
-          include: {
+          select: {
             exercise: { select: { id: true, name: true } },
             sets: {
               where: { completedAt: { not: null } },
@@ -532,99 +427,36 @@ export async function getTrainingReview(
         },
       },
     }),
-    prisma.personalRecord.count({
-      where: { userId: user.id, isBaseline: false, date: { gte: start } },
-    }),
-    prisma.personalRecord.count({
-      where: {
-        userId: user.id,
-        isBaseline: false,
-        date: { gte: prevStart, lt: start },
+    prisma.personalRecord.findMany({
+      where: { userId: user.id, isBaseline: false, date: range },
+      select: {
+        type: true,
+        value: true,
+        reps: true,
+        date: true,
+        workoutId: true,
+        exercise: { select: { id: true, name: true } },
       },
     }),
   ]);
 
-  const inPeriod = (date: Date) => date >= start;
-  const volumeOf = (list: typeof workouts) =>
-    Math.round(
-      list.reduce(
-        (sum, workout) =>
-          sum +
-          workout.exercises.reduce(
-            (s, entry) =>
-              s +
-              entry.sets
-                .filter((set) => set.type !== "WARMUP")
-                .reduce((v, set) => v + setVolumeKg(set.weightKg, set.reps), 0),
-            0,
-          ),
-        0,
-      ),
-    );
-
-  const current = workouts.filter((w) => inPeriod(w.date));
-  const previous = workouts.filter((w) => !inPeriod(w.date));
-
-  // Most trained + most improved within the period.
-  const sessionsByExercise = new Map<
-    string,
-    { name: string; current: number[]; previous: number[]; count: number }
-  >();
-  for (const workout of workouts) {
-    for (const entry of workout.exercises) {
-      if (entry.sets.length === 0) continue;
-      const metrics = measureSessions([{ date: workout.date, sets: entry.sets }])[0]
-        .metrics;
-      const signal = metrics.bestE1rm ?? metrics.topReps;
-      const bucket = sessionsByExercise.get(entry.exercise.id) ?? {
+  return buildProgressReview(
+    window,
+    workouts.map((workout) => ({
+      date: workout.date,
+      exercises: workout.exercises.map((entry) => ({
+        exerciseId: entry.exercise.id,
         name: entry.exercise.name,
-        current: [],
-        previous: [],
-        count: 0,
-      };
-      if (inPeriod(workout.date)) {
-        bucket.current.push(signal);
-        bucket.count += 1;
-      } else {
-        bucket.previous.push(signal);
-      }
-      sessionsByExercise.set(entry.exercise.id, bucket);
-    }
-  }
-
-  let mostTrained: TrainingReviewDTO["mostTrained"] = null;
-  let mostImproved: TrainingReviewDTO["mostImproved"] = null;
-  for (const [id, bucket] of sessionsByExercise) {
-    if (bucket.count > 0 && (!mostTrained || bucket.count > mostTrained.sessions)) {
-      mostTrained = { name: bucket.name, sessions: bucket.count };
-    }
-    if (bucket.current.length > 0 && bucket.previous.length > 0) {
-      const currentBest = Math.max(...bucket.current);
-      const previousBest = Math.max(...bucket.previous);
-      if (previousBest > 0) {
-        const pct = Math.round(((currentBest - previousBest) / previousBest) * 1000) / 10;
-        if (pct >= 3 && (!mostImproved || pct > mostImproved.pct)) {
-          mostImproved = { id, name: bucket.name, pct };
-        }
-      }
-    }
-  }
-
-  return {
-    period,
-    label,
-    previousLabel,
-    workouts: current.length,
-    volumeKg: volumeOf(current),
-    prCount,
-    previous: {
-      workouts: previous.length,
-      volumeKg: volumeOf(previous),
-      prCount: prevPrCount,
-    },
-    mostTrained,
-    mostImproved,
-  };
+        sets: entry.sets,
+      })),
+    })),
+    records.map(({ exercise, ...record }) => ({
+      ...record,
+      exerciseId: exercise.id,
+      name: exercise.name,
+    })),
+    timeZone,
+  );
 }
 
 // ── Timeline ──────────────────────────────────────────────────────────

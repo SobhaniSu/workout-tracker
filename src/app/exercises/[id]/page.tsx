@@ -29,7 +29,8 @@ import {
   PR_TYPE_LABELS,
 } from "@/lib/constants";
 import { formatCompactDate, formatDayLabel } from "@/lib/dates";
-import { formatVolumeKg, formatWeight, plural } from "@/lib/utils";
+import { formatRecordValue } from "@/lib/record-format";
+import { formatVolumeKg, plural } from "@/lib/utils";
 import { getExerciseAnalytics } from "@/server/services/analytics";
 import { getUserTimeZone } from "@/server/timezone";
 import type { CurrentPRDTO } from "@/types/analytics";
@@ -56,19 +57,6 @@ const INSIGHT_ICONS: Record<ExerciseInsight["type"], LucideIcon> = {
 };
 
 const PR_ORDER: PersonalRecordType[] = ["MAX_WEIGHT", "MAX_E1RM", "MAX_REPS", "MAX_SESSION_VOLUME"];
-
-function prValue(pr: CurrentPRDTO): string {
-  switch (pr.type) {
-    case "MAX_WEIGHT":
-      return pr.reps !== null ? formatSet({ weightKg: pr.value, reps: pr.reps }) : `${formatWeight(pr.value)} kg`;
-    case "MAX_E1RM":
-      return `${formatWeight(Math.round(pr.value * 10) / 10)} kg`;
-    case "MAX_REPS":
-      return plural(pr.value, "rep");
-    case "MAX_SESSION_VOLUME":
-      return formatVolumeKg(pr.value);
-  }
-}
 
 // One exercise (v1.3 quiet lists): the engine's target for next time as the
 // hero, then trends, records, charts, every session, lifetime totals, notes.
@@ -181,7 +169,7 @@ export default async function ExercisePage({ params }: { params: Promise<{ id: s
                     title={PR_TYPE_LABELS[pr.type]}
                     subtitle={formatDayLabel(pr.date, now, timeZone)}
                     trailing={
-                      <span className="text-[0.9375rem] font-medium tabular-nums">{prValue(pr)}</span>
+                      <span className="text-[0.9375rem] font-medium tabular-nums">{formatRecordValue(pr)}</span>
                     }
                   />
                 ))}
