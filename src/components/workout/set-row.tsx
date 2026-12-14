@@ -1,8 +1,9 @@
 "use client";
 
 // One set row. Three visual states: logged (solid, tappable to edit),
-// up-next (steppers visible, prominent check), planned (ghost values).
-// The common case — set done as planned — is exactly one tap.
+// up-next (highlighted, prominent check), planned (ghost values). The next
+// set's values are adjusted in the focus view's big cards; a row shows its
+// own steppers only when tapped to edit. Logging stays one tap.
 import { Check, Minus, Plus, Trash2 } from "lucide-react";
 import { motion } from "motion/react";
 import { useState } from "react";
@@ -109,7 +110,7 @@ export function SetRow({
   onCycleType: () => void;
 }) {
   const weightValue = set.weightKg ?? 0;
-  const showSteppers = (isNext && !set.completed) || isEditing;
+  const showSteppers = isEditing;
 
   const typeColor =
     set.type === "WARMUP"
@@ -122,7 +123,12 @@ export function SetRow({
     <div>
       <div
         className={cn(
-          "grid grid-cols-[1.75rem_1fr_1fr_3.25rem] items-center gap-2 rounded-lg px-2 py-1.5",
+          "grid items-center rounded-lg py-1.5",
+          // Two steppers need the room: a tighter grid while editing keeps
+          // the row inside a 375 px phone.
+          isEditing
+            ? "grid-cols-[1.25rem_1fr_1fr_2.75rem] gap-1.5 px-1.5"
+            : "grid-cols-[1.75rem_1fr_1fr_3.25rem] gap-2 px-2",
           isNext && !set.completed && "bg-surface-2/60",
           !set.completed && !isNext && "opacity-60",
           set.type === "WARMUP" && set.completed && "opacity-50",

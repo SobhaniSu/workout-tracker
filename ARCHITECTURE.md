@@ -104,8 +104,22 @@ queries are milliseconds. If analytics ever get slow:
 The logging screen (`components/workout/`) is one client island:
 
 - `workout-reducer.ts` — pure optimistic state. Every tap updates the UI
-  immediately; the reducer also owns auto-advance, rest-timer state, and the
-  `touchedSetIds` set that guards value propagation.
+  immediately; the reducer also owns auto-advance, rest-timer state,
+  `lastFinishedEntryId` (the exercise auto-advance just left), and the
+  `touchedSetIds` set that guards value propagation. Tested.
+- Two views of that one state (v1.6), switched by a header button:
+  **focus** (`exercise-focus.tsx`, the default while training) — one
+  exercise, the next set in big weight / reps cards (thumb-sized − / +,
+  tap the number to type), "Last … · aim …", the exercise's set rows, and
+  one button in the thumb zone that does what's next: log the set, go to
+  the next exercise with sets left, or finish. Rest counts down right above
+  it; a "Dip done · +2 reps" line confirms the exercise just finished.
+  **List** (`workout-overview.tsx`, the default when editing a finished
+  workout) — every exercise as a row (done with change vs last time,
+  current, planned with its aim); a row opens it in focus. The rules
+  (next set, set names, the button's action, labels) live in
+  `lib/logger-view.ts`, tested. Set rows show their own steppers only when
+  tapped to edit.
 - `use-mutation-queue.ts` — persistence. One server action in flight at a
   time, in tap order (no races); same-key tasks coalesce (stepper spam →
   one write); optimistic temp ids resolve to real ids at execution time;
@@ -175,7 +189,7 @@ applyRecommendationToPlan (values: engine target on top-weight sets;
 
 Applies to every entry point: adding an exercise, repeating a workout
 (structure from the source, values from the engine), and templates. The
-logger shows the target and the engine's reason on each exercise card; the
+logger shows the target ("aim") on each exercise, with the engine's reason on hover; the
 finish summary shows next-session targets. Trade-off (documented): a deload
 target can land below existing back-off sets — back-offs deliberately keep
 their own values.
@@ -433,8 +447,9 @@ Settings / Apple Health) over a bold, single-focus layout. Rules:
 - Shared pieces: `ListRow`, `BackLink`, `ChangeLabel`, `SetsSummary`
   (wraps between weight groups only), `ShowMore` (first rows + "Show
   all"), `formatRecordValue` (`lib/record-format.ts`).
+- **Logging** (v1.6): see "Active workout: client architecture".
 - Rollout is screen by screen; screens not yet redone keep the old
-  card style until their turn (next: logging, Settings).
+  card style until their turn (next: Settings).
 
 ## Export & backup
 

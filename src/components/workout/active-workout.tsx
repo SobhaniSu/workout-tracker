@@ -3,11 +3,16 @@
 // The logging screen. All state changes are optimistic (reducer); every
 // change is persisted through the serialized mutation queue so order is
 // preserved and nothing races or silently fails.
+//
+// Two views of one state (v1.6): the focus view (one exercise, big controls,
+// the default while training) and the list view (the whole workout, the
+// default when editing a finished one). The header toggles between them.
 import {
   Check,
   ChevronLeft,
   CloudAlert,
   EllipsisVertical,
+  List,
   Plus,
 } from "lucide-react";
 import Link from "next/link";
@@ -21,7 +26,7 @@ import {
   clearSessionSnapshot,
   saveSessionSnapshot,
 } from "@/lib/session-snapshot";
-import { formatClock } from "@/lib/utils";
+import { cn, formatClock } from "@/lib/utils";
 import {
   addExerciseAction,
   addSetAction,
@@ -44,11 +49,12 @@ import type {
   SetDTO,
 } from "@/types/workout";
 import type { SetType } from "@prisma/client";
-import { ExerciseCard } from "./exercise-card";
+import { ExerciseFocus, type FocusHandlers } from "./exercise-focus";
 import { ExercisePicker } from "./exercise-picker";
 import { FinishFlow } from "./finish-flow";
 import { RestTimer } from "./rest-timer";
 import { useMutationQueue } from "./use-mutation-queue";
+import { WorkoutOverview } from "./workout-overview";
 import {
   initWorkoutState,
   workoutReducer,
@@ -68,8 +74,10 @@ function ElapsedTimer({ startedAt }: { startedAt: string }) {
     return () => clearInterval(interval);
   }, []);
   const seconds = (now - new Date(startedAt).getTime()) / 1000;
+  // Server and browser read the clock at different moments — a mismatch
+  // here is expected and fixed by the next tick.
   return (
-    <span className="text-xs text-fg-muted tabular-nums">
+    <span suppressHydrationWarning className="text-xs text-fg-muted tabular-nums">
       {formatClock(seconds)}
     </span>
   );
@@ -104,6 +112,7 @@ export function ActiveWorkout({
   const [finishOpen, setFinishOpen] = useState(false);
   const [confirm, setConfirm] = useState<ConfirmState>(null);
   const [confirmBusy, setConfirmBusy] = useState(false);
+  const [view, setView] = useState<"focus" | "list">(mode === "active" ? "focus" : "list");
 
   const workout = state.workout;
 
@@ -114,21 +123,15 @@ export function ActiveWorkout({
     saveSessionSnapshot(workout);
   }, [workout, mode]);
 
-  // Auto-advance can expand a card below the fold — keep it in view.
+  // A new exercise in the focus view starts at the top of the page.
   const initialRender = useRef(true);
   useEffect(() => {
     if (initialRender.current) {
       initialRender.current = false;
       return;
     }
-    if (!state.expandedEntryId) return;
-    const timeout = setTimeout(() => {
-      document
-        .getElementById(`entry-${state.expandedEntryId}`)
-        ?.scrollIntoView({ behavior: "smooth", block: "nearest" });
-    }, 300); // wait for the collapse/expand spring to settle
-    return () => clearTimeout(timeout);
-  }, [state.expandedEntryId]);
+    if (view === "focus") window.scrollTo({ top: 0, behavior: "smooth" });
+  }, [state.expandedEntryId, view]);
 
   // ── Set handlers ────────────────────────────────────────────────────
 
@@ -253,6 +256,7 @@ export function ActiveWorkout({
         });
         if (!result.ok) throw new Error(result.error);
         dispatch({ type: "add-entry", entry: result.data });
+        setView("focus"); // an exercise you add is the one you do next
       } else {
         const result = await replaceExerciseAction({
           entryId: picker.entryId,
@@ -378,6 +382,35 @@ export function ActiveWorkout({
     (sum, entry) => sum + entry.sets.filter((set) => !set.completed).length,
     0,
   );
+  const current =
+    workout.entries.find((entry) => entry.id === state.expandedEntryId) ??
+    workout.entries[0] ??
+    null;
+  const finished =
+    workout.entries.find((entry) => entry.id === state.lastFinishedEntryId) ?? null;
+
+  function openEntry(entryId: string) {
+    dispatch({ type: "expand-entry", entryId });
+    setView("focus");
+  }
+
+  const focusHandlers: FocusHandlers = {
+    onOpen: openEntry,
+    onSetValues: handleSetValues,
+    onLogSet: handleLogSet,
+    onToggleEditSet: (setId) =>
+      dispatch({ type: "edit-set", setId: state.editingSetId === setId ? null : setId }),
+    onDeleteSet: handleDeleteSet,
+    onCycleType: handleCycleType,
+    onAddSet: handleAddSet,
+    onReplace: (entryId) => setPicker({ mode: "replace", entryId }),
+    onSupersetToggle: handleSupersetToggle,
+    onNotes: handleEntryNotes,
+    onRemove: handleRemoveEntry,
+    onRestDismiss: () => dispatch({ type: "rest-dismiss" }),
+    onRestAdd: (seconds) => dispatch({ type: "rest-add", seconds }),
+    onFinish: () => setFinishOpen(true),
+  };
   const volumeKg = workout.entries.reduce(
     (sum, entry) =>
       sum +
@@ -388,7 +421,7 @@ export function ActiveWorkout({
   );
 
   return (
-    <div className="pb-16">
+    <div className="mx-auto max-w-2xl pb-16">
       <header className="mb-5 flex items-center justify-between gap-3">
         <div className="flex min-w-0 items-center gap-2">
           <Link
@@ -447,6 +480,20 @@ export function ActiveWorkout({
         <div className="flex shrink-0 items-center gap-1.5">
           <button
             type="button"
+            onClick={() => setView((value) => (value === "list" ? "focus" : "list"))}
+            aria-label={view === "list" ? "Back to the current exercise" : "Show all exercises"}
+            aria-pressed={view === "list"}
+            className={cn(
+              "flex size-8 items-center justify-center rounded-lg",
+              view === "list"
+                ? "bg-accent-soft text-accent"
+                : "text-fg-muted hover:bg-surface hover:text-fg",
+            )}
+          >
+            <List className="size-4.5" />
+          </button>
+          <button
+            type="button"
             onClick={() => setFinishOpen(true)}
             className="rounded-field bg-accent px-3.5 py-1.5 text-sm font-medium text-white hover:bg-accent-hover"
           >
@@ -494,49 +541,37 @@ export function ActiveWorkout({
         </div>
       )}
 
-      <div className="space-y-3">
-        {workout.entries.map((entry, index) => (
-          <ExerciseCard
-            key={entry.id}
-            entry={entry}
-            expanded={state.expandedEntryId === entry.id}
-            editingSetId={state.editingSetId}
-            hasNextEntry={index < workout.entries.length - 1}
-            onExpand={() =>
-              dispatch({
-                type: "expand-entry",
-                entryId: state.expandedEntryId === entry.id ? null : entry.id,
-              })
-            }
-            onSetValues={(setId, values) =>
-              handleSetValues(entry.id, setId, values)
-            }
-            onLogSet={(set) => handleLogSet(entry.id, set)}
-            onToggleEditSet={(setId) =>
-              dispatch({
-                type: "edit-set",
-                setId: state.editingSetId === setId ? null : setId,
-              })
-            }
-            onDeleteSet={(setId) => handleDeleteSet(entry.id, setId)}
-            onCycleType={(set) => handleCycleType(entry.id, set)}
-            onAddSet={(type) => handleAddSet(entry, type)}
-            onReplace={() => setPicker({ mode: "replace", entryId: entry.id })}
-            onSupersetToggle={() => handleSupersetToggle(entry)}
-            onNotes={(notes) => handleEntryNotes(entry.id, notes)}
-            onRemove={() => handleRemoveEntry(entry)}
-          />
-        ))}
-      </div>
-
-      <button
-        type="button"
-        onClick={() => setPicker({ mode: "add" })}
-        className="mt-3 flex w-full items-center justify-center gap-2 rounded-card border border-dashed border-border-strong py-3.5 text-sm font-medium text-fg-muted hover:bg-surface hover:text-fg"
-      >
-        <Plus className="size-4" />
-        Add exercise
-      </button>
+      {view === "list" ? (
+        <WorkoutOverview
+          entries={workout.entries}
+          currentId={current?.id ?? null}
+          onOpen={openEntry}
+          onAdd={() => setPicker({ mode: "add" })}
+        />
+      ) : current ? (
+        <ExerciseFocus
+          entries={workout.entries}
+          entry={current}
+          finished={finished}
+          editingSetId={state.editingSetId}
+          rest={state.rest}
+          mode={mode}
+          handlers={focusHandlers}
+        />
+      ) : (
+        <div className="rounded-card bg-surface px-6 py-10 text-center">
+          <p className="text-[0.9375rem] font-medium">Add your first exercise</p>
+          <p className="mt-1 text-sm text-fg-muted">Pick from your library or create a new one.</p>
+          <button
+            type="button"
+            onClick={() => setPicker({ mode: "add" })}
+            className="mt-4 inline-flex items-center gap-2 rounded-field bg-accent-strong px-4 py-2.5 text-sm font-semibold text-white"
+          >
+            <Plus className="size-4" />
+            Add exercise
+          </button>
+        </div>
+      )}
 
       <ExercisePicker
         open={picker !== null}
@@ -554,7 +589,7 @@ export function ActiveWorkout({
         onCreate={(name) => void handleCreateExercise(name)}
       />
 
-      {mode === "active" && (
+      {mode === "active" && view === "list" && (
         <RestTimer
           rest={state.rest}
           onDismiss={() => dispatch({ type: "rest-dismiss" })}

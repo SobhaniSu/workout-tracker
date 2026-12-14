@@ -14,6 +14,11 @@ export type WorkoutState = {
   expandedEntryId: string | null;
   editingSetId: string | null;
   rest: RestState | null;
+  /**
+   * The exercise just finished by auto-advance — the focus view shows it as
+   * "Dip done · +2 reps" on the next one. Cleared by the next log or jump.
+   */
+  lastFinishedEntryId: string | null;
   /** Sets whose values the user explicitly edited — never overwritten by propagation. */
   touchedSetIds: ReadonlySet<string>;
 };
@@ -61,6 +66,7 @@ export function initWorkoutState(workout: ActiveWorkoutDTO): WorkoutState {
     expandedEntryId: firstIncompleteEntryId(workout.entries),
     editingSetId: null,
     rest: null,
+    lastFinishedEntryId: null,
     touchedSetIds: new Set(),
   };
 }
@@ -87,7 +93,12 @@ export function workoutReducer(
 ): WorkoutState {
   switch (action.type) {
     case "expand-entry":
-      return { ...state, expandedEntryId: action.entryId, editingSetId: null };
+      return {
+        ...state,
+        expandedEntryId: action.entryId,
+        editingSetId: null,
+        lastFinishedEntryId: null,
+      };
 
     case "edit-set":
       return { ...state, editingSetId: action.setId };
@@ -137,6 +148,8 @@ export function workoutReducer(
       return {
         ...next,
         expandedEntryId,
+        lastFinishedEntryId:
+          entry && entryDone && expandedEntryId !== entry.id ? entry.id : null,
         rest:
           action.restSeconds !== null
             ? {
@@ -201,6 +214,8 @@ export function workoutReducer(
           state.expandedEntryId === action.entryId
             ? firstIncompleteEntryId(entries)
             : state.expandedEntryId,
+        lastFinishedEntryId:
+          state.lastFinishedEntryId === action.entryId ? null : state.lastFinishedEntryId,
       };
     }
 

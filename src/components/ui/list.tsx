@@ -48,6 +48,7 @@ export type ListIconTone = keyof typeof ICON_TONES;
 
 export function ListRow({
   href,
+  onClick,
   icon: Icon,
   leading,
   tone = "neutral",
@@ -57,6 +58,8 @@ export function ListRow({
   chevron,
 }: {
   href?: string;
+  /** A row that acts in place (a button) instead of navigating. */
+  onClick?: () => void;
   icon?: LucideIcon;
   /** Custom 2rem-wide leading element (e.g. a date column) instead of an icon. */
   leading?: React.ReactNode;
@@ -64,7 +67,7 @@ export function ListRow({
   title: React.ReactNode;
   subtitle?: React.ReactNode;
   trailing?: React.ReactNode;
-  /** Defaults to shown for links. */
+  /** Defaults to shown for links and buttons. */
   chevron?: boolean;
 }) {
   const content = (
@@ -89,7 +92,7 @@ export function ListRow({
         )}
       </span>
       {trailing}
-      {(chevron ?? Boolean(href)) && (
+      {(chevron ?? Boolean(href || onClick)) && (
         <ChevronRight className="size-4 shrink-0 text-fg-subtle" aria-hidden />
       )}
     </>
@@ -102,14 +105,20 @@ export function ListRow({
     Icon || leading ? "before:left-15" : "before:left-4",
   );
 
-  return href ? (
-    <Link
-      href={href}
-      className={cn(className, "transition-colors hover:bg-surface-2/60 active:bg-surface-2")}
-    >
-      {content}
-    </Link>
-  ) : (
-    <div className={className}>{content}</div>
-  );
+  const interactive = "transition-colors hover:bg-surface-2/60 active:bg-surface-2";
+  if (href) {
+    return (
+      <Link href={href} className={cn(className, interactive)}>
+        {content}
+      </Link>
+    );
+  }
+  if (onClick) {
+    return (
+      <button type="button" onClick={onClick} className={cn(className, interactive, "w-full text-left")}>
+        {content}
+      </button>
+    );
+  }
+  return <div className={className}>{content}</div>;
 }
