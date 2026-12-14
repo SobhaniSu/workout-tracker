@@ -1,22 +1,25 @@
-import { CalendarDays, Dumbbell, Flame, Trophy } from "lucide-react";
+import { Dumbbell, Flame, Trophy } from "lucide-react";
 import Link from "next/link";
-import { InsightsStrip } from "@/components/dashboard/insights-strip";
-import { StatCard } from "@/components/dashboard/stat-card";
+import { InsightList } from "@/components/dashboard/insight-list";
+import { NextUpCard } from "@/components/dashboard/next-up-card";
+import { WeekStrip } from "@/components/dashboard/week-strip";
 import { EmptyState } from "@/components/ui/empty-state";
+import { ListGroup, ListRow, ListSection } from "@/components/ui/list";
 import { PageHeader } from "@/components/ui/page-header";
-import { StartWorkoutLauncher } from "@/components/workout/start-workout-sheet";
-import { WorkoutListItem } from "@/components/workout/workout-list-item";
-import { mondayOf } from "@/lib/dates";
+import { formatDayLabel } from "@/lib/dates";
 import { prisma } from "@/lib/prisma";
 import { weeklyStreak } from "@/lib/streak";
 import { zonedParts } from "@/lib/timezone";
+import { plural } from "@/lib/utils";
+import { trainedDaysThisWeek, usualPerWeek, weekdayIndex } from "@/lib/week";
 import { getDashboardInsights } from "@/server/services/analytics";
 import { getOwnerUser } from "@/server/services/user";
-import { getUserTimeZone } from "@/server/timezone";
 import {
+  getNextUp,
   getStartSources,
   getWorkoutHistory,
 } from "@/server/services/workouts";
+import { getUserTimeZone } from "@/server/timezone";
 
 // Reads live data on every request — must not be prerendered at build time.
 export const dynamic = "force-dynamic";
@@ -28,44 +31,31 @@ function greeting(hour: number): string {
   return "Good evening";
 }
 
-export default async function DashboardPage() {
+// Today (v1.2 "quiet lists"): one hero action (the split that's due), this
+// week at a glance, two insights, recent workouts. Totals like "677
+// workouts" moved off this screen — they don't change what you do today.
+export default async function TodayPage() {
   const now = new Date();
   // The server runs in UTC; greeting, "today" and week boundaries follow the
   // zone the user's browser reports (lib/timezone.ts).
   const [user, timeZone] = await Promise.all([getOwnerUser(), getUserTimeZone()]);
-  const completedWhere = {
-    userId: user.id,
-    completedAt: { not: null },
-    deletedAt: null,
-  } as const;
 
-  const [
-    sources,
-    recent,
-    insights,
-    totalWorkouts,
-    weekWorkouts,
-    prCount,
-    workoutDates,
-  ] = await Promise.all([
+  const [sources, nextUp, recent, insights, workoutDates] = await Promise.all([
     getStartSources(),
+    getNextUp(now),
     getWorkoutHistory(3),
-    getDashboardInsights(),
-    prisma.workout.count({ where: completedWhere }),
-    prisma.workout.count({
-      where: { ...completedWhere, date: { gte: mondayOf(now, timeZone) } },
+    getDashboardInsights(2),
+    prisma.workout.findMany({
+      where: { userId: user.id, completedAt: { not: null }, deletedAt: null },
+      select: { date: true },
     }),
-    prisma.personalRecord.count({
-      where: { userId: user.id, isBaseline: false },
-    }),
-    prisma.workout.findMany({ where: completedWhere, select: { date: true } }),
   ]);
 
-  const streak = weeklyStreak(
-    workoutDates.map((workout) => workout.date),
-    now,
-    timeZone,
-  );
+  const dates = workoutDates.map((workout) => workout.date);
+  const trained = trainedDaysThisWeek(dates, now, timeZone);
+  const thisWeek = trained.filter(Boolean).length;
+  const usual = usualPerWeek(dates, now, timeZone);
+  const streak = weeklyStreak(dates, now, timeZone);
 
   const today = new Intl.DateTimeFormat("en-GB", {
     weekday: "long",
@@ -74,72 +64,109 @@ export default async function DashboardPage() {
     timeZone,
   }).format(now);
 
+  const lastLabel = nextUp
+    ? [
+        `Last ${formatDayLabel(nextUp.date, now, timeZone)}`,
+        nextUp.durationMin
+          ? `${nextUp.durationMin} min`
+          : plural(nextUp.exerciseCount, "exercise"),
+      ].join(" · ")
+    : null;
+
   return (
-    <>
+    <div className="mx-auto max-w-2xl">
       <PageHeader
+        eyebrow={today}
         title={`${greeting(zonedParts(now, timeZone).hour)}, ${user.name}`}
-        description={today}
-      />
+      >
+        <Link
+          href="/settings"
+          aria-label="Settings, templates and import"
+          className="mb-1 flex size-9 items-center justify-center rounded-full bg-surface-2 text-sm font-semibold text-fg-muted transition-colors hover:text-fg"
+        >
+          {user.name?.trim()[0]?.toUpperCase() ?? "·"}
+        </Link>
+      </PageHeader>
 
-      <div className="mb-6">
-        <StartWorkoutLauncher sources={sources} variant="hero" />
-      </div>
-
-      <InsightsStrip insights={insights} />
-
-      <div className="mb-8 grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
-        <StatCard
-          icon={Dumbbell}
-          label="This week"
-          value={String(weekWorkouts)}
-          hint="workouts"
-        />
-        <StatCard
-          icon={Flame}
-          label="Streak"
-          value={String(streak)}
-          hint={streak === 1 ? "week in a row" : "weeks in a row"}
-        />
-        <StatCard
-          icon={CalendarDays}
-          label="All time"
-          value={String(totalWorkouts)}
-          hint="workouts logged"
-        />
-        <StatCard
-          icon={Trophy}
-          label="Records"
-          value={String(prCount)}
-          hint="records broken"
-        />
-      </div>
+      <NextUpCard nextUp={nextUp} lastLabel={lastLabel} sources={sources} />
 
       {recent.length === 0 ? (
         <EmptyState
           icon={Dumbbell}
-          title="No workouts yet"
-          description="Start your first session above — your recent workouts, volume, and records will appear here."
+          title="Your first session starts here"
+          description="Start a workout above, or import your history from Notes in Settings. Your week, insights and recent workouts will show up here."
         />
       ) : (
-        <section>
-          <div className="mb-3 flex items-baseline justify-between">
-            <h2 className="text-xs font-medium tracking-wide text-fg-subtle uppercase">
-              Recent workouts
-            </h2>
-            <Link
-              href="/workouts"
-              className="text-xs font-medium text-accent hover:text-accent-hover"
+        <>
+          <ListSection
+            title={
+              usual > 0
+                ? `This week · ${thisWeek} of ${usual}`
+                : `This week · ${plural(thisWeek, "workout")}`
+            }
+            action={
+              streak > 0 && (
+                <span className="flex items-center gap-1">
+                  <Flame className="size-3.5 text-warning" aria-hidden />
+                  {plural(streak, "week")} in a row
+                </span>
+              )
+            }
+          >
+            <WeekStrip trained={trained} todayIndex={weekdayIndex(now, timeZone)} />
+          </ListSection>
+
+          {insights.length > 0 && (
+            <ListSection
+              title="Insights"
+              action={
+                <Link href="/insights" className="font-medium text-accent hover:text-accent-hover">
+                  More
+                </Link>
+              }
             >
-              View all
-            </Link>
-          </div>
-          <div className="space-y-2">
-            {recent.map((item) => (
-              <WorkoutListItem key={item.id} item={item} />
-            ))}
-          </div>
-        </section>
+              <InsightList insights={insights} />
+            </ListSection>
+          )}
+
+          <ListSection
+            title="Recent"
+            action={
+              <Link href="/workouts" className="font-medium text-accent hover:text-accent-hover">
+                View all
+              </Link>
+            }
+          >
+            <ListGroup>
+              {recent.map((item) => (
+                <ListRow
+                  key={item.id}
+                  href={`/workouts/${item.id}`}
+                  title={item.name}
+                  subtitle={[
+                    formatDayLabel(item.date, now, timeZone),
+                    item.location,
+                    item.durationMin ? `${item.durationMin} min` : plural(item.setCount, "set"),
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                  trailing={
+                    item.prCount > 0 && (
+                      <span
+                        className="flex items-center gap-1 text-[0.8125rem] text-warning"
+                        aria-label={plural(item.prCount, "record")}
+                      >
+                        <Trophy className="size-4" aria-hidden />
+                        {item.prCount > 1 && item.prCount}
+                      </span>
+                    )
+                  }
+                />
+              ))}
+            </ListGroup>
+          </ListSection>
+        </>
       )}
-    </>
+    </div>
   );
 }

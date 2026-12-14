@@ -71,6 +71,15 @@ export type StartSourceDTO = {
   setCount: number;
 };
 
+/** The split due next in the user's rotation (lib/next-up.ts), as its latest session. */
+export type NextUpDTO = {
+  workoutId: string;
+  name: string;
+  date: string;
+  durationMin: number | null;
+  exerciseCount: number;
+};
+
 export type StartSourcesDTO = {
   active: { id: string; name: string } | null;
   lastWorkout: StartSourceDTO | null;

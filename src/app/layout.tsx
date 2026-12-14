@@ -5,6 +5,7 @@ import { Sidebar } from "@/components/layout/sidebar";
 import { ServiceWorkerRegister } from "@/components/pwa/sw-register";
 import { Providers } from "@/components/providers";
 import { TimeZoneSync } from "@/components/timezone-sync";
+import { APP_VERSION } from "@/lib/version";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -72,7 +73,7 @@ export default function RootLayout({
     >
       <body className="min-h-dvh">
         <Providers>
-          <Sidebar />
+          <Sidebar version={APP_VERSION} />
           <main className="min-h-dvh md:pl-60">
             <div className="mx-auto w-full max-w-5xl px-5 pt-8 pb-28 md:px-10 md:py-12">
               {children}

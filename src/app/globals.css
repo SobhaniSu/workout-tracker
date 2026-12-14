@@ -22,6 +22,10 @@
   --color-accent: #6e79f7;
   --color-accent-hover: #838dff;
   --color-accent-soft: #6e79f724;
+  /* Solid accent surface for the one hero action per screen. White on it
+     is 5.4:1 and the muted line (#eceeff) 4.7:1 — both pass WCAG AA. */
+  --color-accent-strong: #4f5ae0;
+  --color-on-accent-muted: #eceeff;
 
   /* Semantic */
   --color-success: #30d158;

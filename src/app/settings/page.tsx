@@ -1,8 +1,16 @@
-import { Download, FileJson, FileSpreadsheet, ShieldCheck } from "lucide-react";
+import {
+  ClipboardList,
+  Download,
+  FileJson,
+  FileSpreadsheet,
+  ShieldCheck,
+  Upload,
+} from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { auth, signOut } from "@/auth";
 import { Card } from "@/components/ui/card";
+import { ListGroup, ListRow } from "@/components/ui/list";
 import { PageHeader } from "@/components/ui/page-header";
 import { plural } from "@/lib/utils";
 import { APP_VERSION } from "@/lib/version";
@@ -17,6 +25,23 @@ export default async function SettingsPage() {
   return (
     <>
       <PageHeader title="Settings" description="Your data, your rules" />
+
+      <ListGroup className="mb-4">
+        <ListRow
+          href="/templates"
+          icon={ClipboardList}
+          tone="accent"
+          title="Templates"
+          subtitle="Reusable workout plans"
+        />
+        <ListRow
+          href="/import"
+          icon={Upload}
+          tone="accent"
+          title="Import from Notes"
+          subtitle="Paste workouts from Apple Notes"
+        />
+      </ListGroup>
 
       <div className="space-y-4">
         <Card className="p-5">

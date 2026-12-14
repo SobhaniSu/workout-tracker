@@ -56,6 +56,22 @@ export function formatShortDate(iso: string): string {
   return `${WEEKDAYS[date.getDay()]} ${date.getDate()} ${MONTHS[date.getMonth()]}`;
 }
 
+/**
+ * "Today", "Yesterday", "Sat 12 Dec", or "Sat 12 Dec 2025" for other years
+ * — calendar days in the user's zone. Server-side only (needs the zone).
+ */
+export function formatDayLabel(iso: string, now: Date, timeZone: string): string {
+  const day = zonedParts(new Date(iso), timeZone);
+  const today = zonedParts(now, timeZone);
+  const dayNumber = (p: { year: number; month: number; day: number }) =>
+    Math.round(Date.UTC(p.year, p.month - 1, p.day) / 86_400_000);
+  const ago = dayNumber(today) - dayNumber(day);
+  if (ago === 0) return "Today";
+  if (ago === 1) return "Yesterday";
+  const label = `${WEEKDAYS[day.weekday]} ${day.day} ${MONTHS[day.month - 1]}`;
+  return day.year === today.year ? label : `${label} ${day.year}`;
+}
+
 /** "Wednesday 8 July" — deterministic for the same hydration reason. */
 export function formatLongDate(iso: string): string {
   const date = new Date(iso);

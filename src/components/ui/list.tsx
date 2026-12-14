@@ -1,0 +1,108 @@
+import { ChevronRight, type LucideIcon } from "lucide-react";
+import Link from "next/link";
+import { cn } from "@/lib/utils";
+
+// Inset-grouped lists (the "quiet lists" design, v1.2): a quiet label above
+// one rounded group whose rows are separated by hairlines — instead of one
+// bordered card per item.
+
+export function ListSection({
+  title,
+  action,
+  className,
+  children,
+}: {
+  title?: React.ReactNode;
+  action?: React.ReactNode;
+  className?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <section className={cn("mb-7", className)}>
+      {(title || action) && (
+        <div className="mb-2 flex items-baseline justify-between gap-3 px-1">
+          {title && <h2 className="text-[0.8125rem] font-medium text-fg-muted">{title}</h2>}
+          {action && <div className="text-[0.8125rem] text-fg-muted">{action}</div>}
+        </div>
+      )}
+      {children}
+    </section>
+  );
+}
+
+export function ListGroup({ className, ...props }: React.ComponentProps<"div">) {
+  return <div className={cn("overflow-hidden rounded-card bg-surface", className)} {...props} />;
+}
+
+const ICON_TONES = {
+  neutral: "bg-surface-2 text-fg-muted",
+  accent: "bg-accent-soft text-accent",
+  positive: "bg-success-soft text-success",
+  warning: "bg-warning/10 text-warning",
+} as const;
+
+export type ListIconTone = keyof typeof ICON_TONES;
+
+export function ListRow({
+  href,
+  icon: Icon,
+  tone = "neutral",
+  title,
+  subtitle,
+  trailing,
+  chevron,
+}: {
+  href?: string;
+  icon?: LucideIcon;
+  tone?: ListIconTone;
+  title: React.ReactNode;
+  subtitle?: React.ReactNode;
+  trailing?: React.ReactNode;
+  /** Defaults to shown for links. */
+  chevron?: boolean;
+}) {
+  const content = (
+    <>
+      {Icon && (
+        <span
+          className={cn(
+            "flex size-8 shrink-0 items-center justify-center rounded-lg",
+            ICON_TONES[tone],
+          )}
+        >
+          <Icon className="size-4" aria-hidden />
+        </span>
+      )}
+      <span className="min-w-0 flex-1">
+        <span className="block text-[0.9375rem] leading-snug">{title}</span>
+        {subtitle && (
+          <span className="mt-0.5 block text-[0.8125rem] leading-snug text-fg-muted">
+            {subtitle}
+          </span>
+        )}
+      </span>
+      {trailing}
+      {(chevron ?? Boolean(href)) && (
+        <ChevronRight className="size-4 shrink-0 text-fg-subtle" aria-hidden />
+      )}
+    </>
+  );
+
+  // Hairline between rows, inset to where the text starts (iOS style).
+  const className = cn(
+    "relative flex min-h-12 items-center gap-3 px-4 py-3",
+    "before:absolute before:top-0 before:right-0 before:h-px before:bg-border first:before:hidden",
+    Icon ? "before:left-15" : "before:left-4",
+  );
+
+  return href ? (
+    <Link
+      href={href}
+      className={cn(className, "transition-colors hover:bg-surface-2/60 active:bg-surface-2")}
+    >
+      {content}
+    </Link>
+  ) : (
+    <div className={className}>{content}</div>
+  );
+}

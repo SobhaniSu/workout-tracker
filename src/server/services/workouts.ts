@@ -2,11 +2,13 @@
 // immediately — the active workout is always fully recoverable from the DB.
 import { setVolumeKg } from "@/lib/formulas";
 import { DEFAULT_REPS } from "@/lib/prefill-core";
+import { pickNextUp, ROTATION_WINDOW_DAYS } from "@/lib/next-up";
 import { prisma } from "@/lib/prisma";
 import type {
   ActiveWorkoutDTO,
   EntryDTO,
   HistoryItemDTO,
+  NextUpDTO,
   SetDTO,
   StartSourceDTO,
   WorkoutSummaryDTO,
@@ -222,6 +224,36 @@ export async function getStartSources() {
       exerciseCount: template.exercises.length,
     })),
   };
+}
+
+/** The split due next in the user's rotation, for the Today screen's start card. */
+export async function getNextUp(now: Date = new Date()): Promise<NextUpDTO | null> {
+  const user = await getOwnerUser();
+  const recent = await prisma.workout.findMany({
+    where: {
+      userId: user.id,
+      completedAt: { not: null },
+      deletedAt: null,
+      date: { gte: new Date(now.getTime() - ROTATION_WINDOW_DAYS * 24 * 60 * 60 * 1000) },
+    },
+    select: {
+      id: true,
+      name: true,
+      date: true,
+      durationMin: true,
+      _count: { select: { exercises: true } },
+    },
+  });
+  const next = pickNextUp(recent, now);
+  return next
+    ? {
+        workoutId: next.id,
+        name: next.name,
+        date: next.date.toISOString(),
+        durationMin: next.durationMin,
+        exerciseCount: next._count.exercises,
+      }
+    : null;
 }
 
 /** Completed workouts, newest first, with display aggregates. */

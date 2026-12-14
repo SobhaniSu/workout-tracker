@@ -348,7 +348,36 @@ daytime visit said "Good morning".
   12:00 UTC, so they show the right day anywhere between UTC−11 and
   UTC+11; a workout logged live before 08:00 at UTC+8 would show the
   previous day in server-rendered lists. Fix together with the UI refresh,
-  via a zone context for client components.
+  via a zone context for client components. (Today's lists already use
+  the zone-aware `formatDayLabel`, v1.2.0.)
+- Imported workouts sit at 12:00 UTC, which can be "after now" on their
+  own day — never filter history with `date <= now` (v1.2.0 "Next up" bug).
+
+## Design system: quiet lists (v1.2)
+
+The user picked direction A of two mockups ("quiet lists", like iOS
+Settings / Apple Health) over a bold, single-focus layout. Rules:
+
+- **Grouped lists, not card piles.** `components/ui/list.tsx`:
+  `ListSection` (sentence-case label + optional action) above a
+  `ListGroup` (one rounded surface) of `ListRow`s separated by hairlines
+  inset to the text start. Cards stay for things that are genuinely one
+  object (a chart, a form).
+- **One hero per screen**, on `bg-accent-strong` (white 5.4:1,
+  `text-on-accent-muted` 4.7:1). Today's hero is "Next up".
+- **Quiet labels:** sentence case, `fg-muted`, no uppercase tracking.
+- **Navigation:** four tabs (Today, Workouts, Exercises, Progress =
+  `/insights`). Templates, Import and Settings are a quieter sidebar
+  group and, on the phone, links at the top of Settings (reached from
+  the initial button on Today). The empty Analytics and Body placeholder
+  pages are out of the navigation.
+- **Today** (`app/page.tsx`): "Next up" = `lib/next-up.ts` (the regular
+  split — a name repeated in the last 28 days — trained longest ago; one
+  tap repeats its latest session), week strip + "N of usual"
+  (`lib/week.ts`, 8-week average) + streak, two insights, three recent
+  workouts with "Today/Yesterday" labels.
+- Rollout is screen by screen; screens not yet redone keep the old
+  card style until their turn.
 
 ## Export & backup
 

@@ -1,18 +1,24 @@
 import { Skeleton } from "@/components/ui/skeleton";
 
-// Instant route-level skeleton: title + card shapes matching the common
-// page anatomy, so navigation feels immediate instead of blank.
+// Instant route-level skeleton in the grouped-list anatomy (title, one
+// prominent block, a labelled list), so navigation feels immediate.
 export default function Loading() {
   return (
-    <div>
-      <div className="mb-8 space-y-2">
-        <Skeleton className="h-8 w-48" />
-        <Skeleton className="h-4 w-64" />
+    <div className="mx-auto max-w-2xl" aria-busy="true">
+      <div className="mb-6 space-y-2">
+        <Skeleton className="h-4 w-32" />
+        <Skeleton className="h-8 w-56" />
       </div>
-      <Skeleton className="mb-6 h-20 w-full rounded-2xl" />
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <Skeleton className="mb-7 h-24 w-full rounded-card" />
+      <Skeleton className="mb-2 ml-1 h-3.5 w-24" />
+      <div className="overflow-hidden rounded-card bg-surface">
         {Array.from({ length: 4 }, (_, index) => (
-          <Skeleton key={index} className="h-28 rounded-2xl" />
+          <div key={index} className="flex items-center gap-3 px-4 py-3.5">
+            <div className="flex-1 space-y-1.5">
+              <Skeleton className="h-4 w-2/5" />
+              <Skeleton className="h-3 w-1/4" />
+            </div>
+          </div>
         ))}
       </div>
     </div>

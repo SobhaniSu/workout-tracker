@@ -223,11 +223,12 @@ export async function getInsightFeed(): Promise<DashboardInsightDTO[]> {
     insights.push({
       type: "pr",
       tone: "positive",
-      message: `New ${PR_TYPE_LABELS[recentPR.type].toLowerCase()} record on ${recentPR.exercise.name}`,
-      detail:
+      message: `New record: ${recentPR.exercise.name}`,
+      detail: `${PR_TYPE_LABELS[recentPR.type]} · ${
         recentPR.type === "MAX_REPS"
           ? `${recentPR.value} reps`
-          : `${formatWeight(recentPR.value)} kg${recentPR.reps ? ` × ${recentPR.reps}` : ""}`,
+          : `${formatWeight(recentPR.value)} kg${recentPR.reps ? ` × ${recentPR.reps}` : ""}`
+      }`,
       href: `/exercises/${recentPR.exercise.id}`,
     });
   }

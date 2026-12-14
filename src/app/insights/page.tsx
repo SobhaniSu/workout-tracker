@@ -12,7 +12,7 @@ import {
   getUpcomingRecommendations,
 } from "@/server/services/analytics";
 
-export const metadata: Metadata = { title: "Insights" };
+export const metadata: Metadata = { title: "Progress" };
 export const dynamic = "force-dynamic";
 
 const ACTION_LABELS: Record<string, string> = {
@@ -38,7 +38,7 @@ export default async function InsightsPage() {
   return (
     <>
       <PageHeader
-        title="Insights"
+        title="Progress"
         description="What your training data is telling you"
       />
 

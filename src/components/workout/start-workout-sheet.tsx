@@ -12,20 +12,14 @@ import { cn, plural } from "@/lib/utils";
 import { startWorkoutAction } from "@/server/actions/workouts";
 import type { StartSourcesDTO } from "@/types/workout";
 
-type StartInput =
+export type StartInput =
   | { source: "empty" }
   | { source: "template"; id: string }
   | { source: "workout"; id: string };
 
-export function StartWorkoutLauncher({
-  sources,
-  variant,
-}: {
-  sources: StartSourcesDTO;
-  variant: "hero" | "button";
-}) {
+/** Start a session and open the logger; shared by every start button. */
+export function useStartWorkout() {
   const router = useRouter();
-  const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -40,6 +34,19 @@ export function StartWorkoutLauncher({
     }
     router.push("/workouts/active");
   }
+
+  return { start, busy, error };
+}
+
+export function StartWorkoutLauncher({
+  sources,
+  variant,
+}: {
+  sources: StartSourcesDTO;
+  variant: "hero" | "button";
+}) {
+  const [open, setOpen] = useState(false);
+  const { start, busy, error } = useStartWorkout();
 
   if (sources.active) {
     return (
@@ -108,105 +115,133 @@ export function StartWorkoutLauncher({
         </button>
       )}
 
-      <Sheet open={open} onClose={() => setOpen(false)} title="Start workout">
-        {error && (
-          <p className="mb-3 rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">
-            {error}
-          </p>
-        )}
+      <StartWorkoutSheet
+        open={open}
+        onClose={() => setOpen(false)}
+        sources={sources}
+        start={start}
+        busy={busy}
+        error={error}
+      />
+    </>
+  );
+}
 
-        {sources.lastWorkout && (
-          <>
-            <p className="pb-1.5 text-xs font-medium tracking-wide text-fg-subtle uppercase">
-              Repeat last
-            </p>
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => void start({ source: "workout", id: sources.lastWorkout!.id })}
-              className="mb-4 flex w-full items-center justify-between gap-3 rounded-card border border-border bg-surface-2/50 px-4 py-3.5 text-left hover:border-border-strong disabled:opacity-60"
-            >
-              <span className="min-w-0">
-                <span className="block text-sm font-semibold">
-                  {sources.lastWorkout.name}
-                  <span className="ml-2 text-xs font-normal text-fg-subtle">
-                    {formatShortDate(sources.lastWorkout.date)}
-                  </span>
-                </span>
-                <span className="mt-0.5 block truncate text-xs text-fg-muted">
-                  {sources.lastWorkout.exerciseNames.slice(0, 3).join(", ")}
-                  {sources.lastWorkout.exerciseNames.length > 3 &&
-                    ` +${sources.lastWorkout.exerciseNames.length - 3}`}{" "}
-                  · {sources.lastWorkout.setCount} sets
+/** Every way to begin: repeat last, template, empty, or a recent workout. */
+export function StartWorkoutSheet({
+  open,
+  onClose,
+  sources,
+  start,
+  busy,
+  error,
+}: {
+  open: boolean;
+  onClose: () => void;
+  sources: StartSourcesDTO;
+  start: (input: StartInput) => Promise<void>;
+  busy: boolean;
+  error: string | null;
+}) {
+  return (
+    <Sheet open={open} onClose={onClose} title="Start workout">
+      {error && (
+        <p className="mb-3 rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">
+          {error}
+        </p>
+      )}
+
+      {sources.lastWorkout && (
+        <>
+          <p className="pb-1.5 text-xs font-medium tracking-wide text-fg-subtle uppercase">
+            Repeat last
+          </p>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void start({ source: "workout", id: sources.lastWorkout!.id })}
+            className="mb-4 flex w-full items-center justify-between gap-3 rounded-card border border-border bg-surface-2/50 px-4 py-3.5 text-left hover:border-border-strong disabled:opacity-60"
+          >
+            <span className="min-w-0">
+              <span className="block text-sm font-semibold">
+                {sources.lastWorkout.name}
+                <span className="ml-2 text-xs font-normal text-fg-subtle">
+                  {formatShortDate(sources.lastWorkout.date)}
                 </span>
               </span>
-              {busy ? (
-                <Loader2 className="size-4 shrink-0 animate-spin text-accent" />
-              ) : (
-                <Play className="size-4 shrink-0 text-accent" />
-              )}
-            </button>
-          </>
-        )}
+              <span className="mt-0.5 block truncate text-xs text-fg-muted">
+                {sources.lastWorkout.exerciseNames.slice(0, 3).join(", ")}
+                {sources.lastWorkout.exerciseNames.length > 3 &&
+                  ` +${sources.lastWorkout.exerciseNames.length - 3}`}{" "}
+                · {sources.lastWorkout.setCount} sets
+              </span>
+            </span>
+            {busy ? (
+              <Loader2 className="size-4 shrink-0 animate-spin text-accent" />
+            ) : (
+              <Play className="size-4 shrink-0 text-accent" />
+            )}
+          </button>
+        </>
+      )}
 
-        {sources.templates.length > 0 && (
-          <>
-            <p className="pb-1.5 text-xs font-medium tracking-wide text-fg-subtle uppercase">
-              From template
-            </p>
-            <div className="mb-4 grid grid-cols-3 gap-2">
-              {sources.templates.map((template) => (
-                <button
-                  key={template.id}
-                  type="button"
-                  disabled={busy}
-                  onClick={() => void start({ source: "template", id: template.id })}
-                  className="rounded-xl border border-border px-3 py-3 text-left hover:border-border-strong disabled:opacity-60"
-                >
-                  <span className="block truncate text-sm font-medium">
-                    {template.name}
-                  </span>
-                  <span className="text-xs text-fg-subtle">
-                    {template.exerciseCount} exercises
-                  </span>
-                </button>
-              ))}
-            </div>
-          </>
-        )}
-
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() => void start({ source: "empty" })}
-          className="flex w-full items-center gap-2 rounded-card border border-dashed border-border-strong px-4 py-3 text-sm font-medium text-fg-muted hover:bg-surface-2 hover:text-fg disabled:opacity-60"
-        >
-          <Plus className="size-4" />
-          Empty workout
-        </button>
-
-        {sources.recents.length > 0 && (
-          <>
-            <p className="pt-4 pb-1.5 text-xs font-medium tracking-wide text-fg-subtle uppercase">
-              Recent — tap to repeat
-            </p>
-            {sources.recents.map((recent) => (
+      {sources.templates.length > 0 && (
+        <>
+          <p className="pb-1.5 text-xs font-medium tracking-wide text-fg-subtle uppercase">
+            From template
+          </p>
+          <div className="mb-4 grid grid-cols-3 gap-2">
+            {sources.templates.map((template) => (
               <button
-                key={recent.id}
+                key={template.id}
                 type="button"
                 disabled={busy}
-                onClick={() => void start({ source: "workout", id: recent.id })}
-                className="flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-left hover:bg-surface-2 disabled:opacity-60"
+                onClick={() => void start({ source: "template", id: template.id })}
+                className="rounded-xl border border-border px-3 py-3 text-left hover:border-border-strong disabled:opacity-60"
               >
-                <span className="text-sm font-medium">{recent.name}</span>
+                <span className="block truncate text-sm font-medium">
+                  {template.name}
+                </span>
                 <span className="text-xs text-fg-subtle">
-                  {formatShortDate(recent.date)} · {plural(recent.exerciseNames.length, "exercise")}
+                  {template.exerciseCount} exercises
                 </span>
               </button>
             ))}
-          </>
-        )}
-      </Sheet>
-    </>
+          </div>
+        </>
+      )}
+
+      <button
+        type="button"
+        disabled={busy}
+        onClick={() => void start({ source: "empty" })}
+        className="flex w-full items-center gap-2 rounded-card border border-dashed border-border-strong px-4 py-3 text-sm font-medium text-fg-muted hover:bg-surface-2 hover:text-fg disabled:opacity-60"
+      >
+        <Plus className="size-4" />
+        Empty workout
+      </button>
+
+      {sources.recents.length > 0 && (
+        <>
+          <p className="pt-4 pb-1.5 text-xs font-medium tracking-wide text-fg-subtle uppercase">
+            Recent — tap to repeat
+          </p>
+          {sources.recents.map((recent) => (
+            <button
+              key={recent.id}
+              type="button"
+              disabled={busy}
+              onClick={() => void start({ source: "workout", id: recent.id })}
+              className="flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-left hover:bg-surface-2 disabled:opacity-60"
+            >
+              <span className="text-sm font-medium">{recent.name}</span>
+              <span className="text-xs text-fg-subtle">
+                {formatShortDate(recent.date)} · {plural(recent.exerciseNames.length, "exercise")}
+              </span>
+            </button>
+          ))}
+        </>
+      )}
+    </Sheet>
   );
 }
