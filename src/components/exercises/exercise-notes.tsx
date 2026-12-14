@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { ListSection } from "@/components/ui/list";
 import { updateExerciseNotesAction } from "@/server/actions/workouts";
 
 export function ExerciseNotes({
@@ -21,25 +22,24 @@ export function ExerciseNotes({
   }
 
   return (
-    <div>
-      <div className="mb-2 flex items-baseline justify-between">
-        <h2 className="text-xs font-medium tracking-wide text-fg-subtle uppercase">
-          Notes
-        </h2>
-        {status === "saved" && (
-          <span className="text-xs text-fg-subtle">Saved</span>
-        )}
-        {status === "error" && (
-          <span className="text-xs text-danger">Couldn’t save</span>
-        )}
-      </div>
+    <ListSection
+      title="Notes"
+      action={
+        status === "saved" ? (
+          "Saved"
+        ) : status === "error" ? (
+          <span className="text-danger">Couldn’t save</span>
+        ) : null
+      }
+    >
       <textarea
         defaultValue={initialNotes ?? ""}
         placeholder="Cues, setup, grip width, seat height…"
+        aria-label="Exercise notes"
         rows={3}
         onBlur={(event) => void save(event.target.value)}
-        className="w-full resize-none rounded-card border border-border bg-surface px-4 py-3 text-sm outline-none placeholder:text-fg-subtle focus:border-accent"
+        className="block w-full resize-none rounded-card bg-surface px-4 py-3 text-base outline-none placeholder:text-fg-subtle focus:ring-2 focus:ring-accent/50 md:text-sm"
       />
-    </div>
+    </ListSection>
   );
 }

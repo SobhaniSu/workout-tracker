@@ -1,6 +1,7 @@
 "use client";
 
-// Owns the time-range + metric state. One filter row scopes both charts.
+// Owns the time-range + metric state. One range picker (beside the
+// "Progress" label) scopes both charts.
 // Range switching is instant: the full session series ships once and the
 // same tested lib functions (filterByRange, bucketSessions) run client-side.
 import { useMemo, useState } from "react";
@@ -13,7 +14,7 @@ import {
   VolumeChart,
   type VolumeMetric,
 } from "@/components/charts/volume-chart";
-import { Card } from "@/components/ui/card";
+import { ListGroup, ListSection } from "@/components/ui/list";
 import { Segmented } from "@/components/ui/segmented";
 import {
   bucketPeriodFor,
@@ -72,41 +73,41 @@ export function AnalyticsPanel({ sessions }: { sessions: SessionPointDTO[] }) {
   const hasWeightData = strengthPoints.some((point) => point.weight !== null);
 
   return (
-    <div className="space-y-4">
-      <Segmented
-        options={TIME_RANGES}
-        value={range}
-        onChange={setRange}
-        ariaLabel="Time range"
-      />
+    <ListSection
+      title="Progress"
+      action={
+        <Segmented options={TIME_RANGES} value={range} onChange={setRange} ariaLabel="Time range" />
+      }
+    >
+      <div className="space-y-3">
+        {hasWeightData && (
+          <ListGroup className="p-4">
+            <div className="mb-1 flex items-baseline justify-between">
+              <h3 className="text-[0.9375rem] font-semibold">Strength</h3>
+              <span className="text-xs text-fg-subtle">kg</span>
+            </div>
+            {sparse ? (
+              <SparseNotice />
+            ) : (
+              <StrengthChart points={strengthPoints} longRange={longRange} />
+            )}
+          </ListGroup>
+        )}
 
-      {hasWeightData && (
-        <Card className="p-5">
-          <div className="mb-1 flex items-baseline justify-between">
-            <h2 className="text-sm font-semibold tracking-tight">Strength</h2>
-            <span className="text-xs text-fg-subtle">kg</span>
+        <ListGroup className="p-4">
+          <div className="mb-3 flex items-center justify-between gap-3">
+            <h3 className="text-[0.9375rem] font-semibold">Training volume</h3>
+            <Segmented
+              options={VOLUME_METRICS}
+              value={metric}
+              onChange={setMetric}
+              ariaLabel="Volume metric"
+            />
           </div>
-          {sparse ? (
-            <SparseNotice />
-          ) : (
-            <StrengthChart points={strengthPoints} longRange={longRange} />
-          )}
-        </Card>
-      )}
-
-      <Card className="p-5">
-        <div className="mb-3 flex items-center justify-between">
-          <h2 className="text-sm font-semibold tracking-tight">Training volume</h2>
-          <Segmented
-            options={VOLUME_METRICS}
-            value={metric}
-            onChange={setMetric}
-            ariaLabel="Volume metric"
-          />
-        </div>
-        {sparse ? <SparseNotice /> : <VolumeChart buckets={buckets} metric={metric} />}
-      </Card>
-    </div>
+          {sparse ? <SparseNotice /> : <VolumeChart buckets={buckets} metric={metric} />}
+        </ListGroup>
+      </div>
+    </ListSection>
   );
 }
 

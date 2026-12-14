@@ -78,6 +78,14 @@ export function formatMonthYear(date: Date, timeZone: string): string {
   return `${MONTHS_LONG[p.month - 1]} ${p.year}`;
 }
 
+/** "3 Oct" this year, "Oct 2025" before — when a date only needs placing roughly. */
+export function formatCompactDate(date: Date, now: Date, timeZone: string): string {
+  const p = zonedParts(date, timeZone);
+  return p.year === zonedParts(now, timeZone).year
+    ? `${p.day} ${MONTHS[p.month - 1]}`
+    : `${MONTHS[p.month - 1]} ${p.year}`;
+}
+
 /** { weekday: "Mon", day: 14 } in the user's zone — the timeline's date column. */
 export function weekdayAndDay(date: Date, timeZone: string): { weekday: string; day: number } {
   const p = zonedParts(date, timeZone);

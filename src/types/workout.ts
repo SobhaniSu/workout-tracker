@@ -63,6 +63,22 @@ export type LibraryExerciseDTO = {
   aliases: string[];
 };
 
+/** A change vs the previous session, ready to show (lib/compare.ts). */
+export type ChangeDTO = { label: string; tone: "up" | "down" | "neutral" };
+
+/** One row of the Exercises tab ("yours first", lib/library.ts). */
+export type LibraryEntryDTO = {
+  id: string;
+  name: string;
+  aliases: string[];
+  group: "recent" | "earlier" | "new";
+  /** Formatted on the server in the user's zone: "Today · 50 kg × 6",
+   * "12 sessions · last Oct 2025", "Chest, Triceps · Barbell". */
+  detail: string;
+  /** Latest session vs the one before (recent exercises only). */
+  change: ChangeDTO | null;
+};
+
 export type StartSourceDTO = {
   id: string;
   name: string;

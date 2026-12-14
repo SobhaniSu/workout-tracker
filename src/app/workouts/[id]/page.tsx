@@ -1,9 +1,11 @@
-import { ChevronLeft, Trophy } from "lucide-react";
+import { Trophy } from "lucide-react";
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
+import { BackLink } from "@/components/ui/back-link";
 import { ListGroup, ListRow } from "@/components/ui/list";
 import { PageHeader } from "@/components/ui/page-header";
+import { ChangeLabel } from "@/components/workout/change-label";
+import { SetsSummary } from "@/components/workout/sets-summary";
 import { WorkoutActions } from "@/components/workout/workout-actions";
 import { compareTopSets, describeComparison, formatSetsCompact } from "@/lib/compare";
 import { PR_TYPE_LABELS } from "@/lib/constants";
@@ -16,12 +18,6 @@ import { getUserTimeZone } from "@/server/timezone";
 
 export const metadata: Metadata = { title: "Workout" };
 export const dynamic = "force-dynamic";
-
-const TONE_CLASS = {
-  up: "text-success",
-  down: "text-fg-muted",
-  neutral: "text-fg-subtle",
-} as const;
 
 // A finished workout (v1.2 quiet lists): a stat strip, then one group per
 // exercise — header with the change vs the previous session, the sets with
@@ -56,13 +52,7 @@ export default async function WorkoutDetailPage({
   return (
     <div className="mx-auto max-w-2xl">
       <div className="-mt-2 mb-3 flex items-center justify-between">
-        <Link
-          href="/workouts"
-          className="-ml-2 flex items-center rounded-lg py-1 pr-2 text-[0.9375rem] text-accent hover:text-accent-hover"
-        >
-          <ChevronLeft className="size-5" aria-hidden />
-          Workouts
-        </Link>
+        <BackLink href="/workouts" label="Workouts" />
         <WorkoutActions
           workoutId={workout.id}
           location={workout.location}
@@ -111,13 +101,7 @@ export default async function WorkoutDetailPage({
                 href={`/exercises/${entry.exercise.id}`}
                 title={<span className="font-semibold">{entry.exercise.name}</span>}
                 subtitle={subtitle || undefined}
-                trailing={
-                  <span
-                    className={cn("shrink-0 text-[0.8125rem] font-medium", TONE_CLASS[change.tone])}
-                  >
-                    {change.label}
-                  </span>
-                }
+                trailing={<ChangeLabel change={change} />}
               />
               <div className="border-t border-border py-1.5">
                 {entry.sets.map((set, index) => (
@@ -159,15 +143,7 @@ export default async function WorkoutDetailPage({
                     Last time · {formatDayLabel(entry.previous.date, now, timeZone)}
                   </span>
                   <span className="text-right tabular-nums">
-                    {/* Wrap between weight groups, never inside one. */}
-                    {formatSetsCompact(entry.previous.sets)
-                      .split(" · ")
-                      .map((group, index) => (
-                        <span key={index}>
-                          {index > 0 && " · "}
-                          <span className="whitespace-nowrap">{group}</span>
-                        </span>
-                      ))}
+                    <SetsSummary text={formatSetsCompact(entry.previous.sets)} />
                   </span>
                 </div>
               )}

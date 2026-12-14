@@ -390,11 +390,29 @@ Settings / Apple Health) over a bold, single-focus layout. Rules:
   the change vs last time, the sets with their records, and a "Last time"
   line. "Last time" is the exercise's session **strictly before this
   workout's date**, so an old workout compares with what came before it.
-  The change compares top sets (`lib/compare.ts`: heaviest working set,
-  then reps; bodyweight = 0 kg): "+2.5 kg", "+1 rep", "Same as last time",
-  "First time".
+  The change follows double progression (`lib/compare.ts`): the top
+  working weight decides; at the same top weight, the total reps done at
+  it (bodyweight = 0 kg): "+2.5 kg", "+2 reps", "Same", "First time".
+  Gains are green, drops a quiet grey (`ChangeLabel`).
+- **Exercises** (v1.4, `app/exercises/page.tsx`, `getLibraryOverview`):
+  "yours first" (`lib/library.ts`): Recent (last 28 days, newest first,
+  with the latest top set and the change vs the session before), Earlier
+  (done before, by last session), Not done yet (A–Z, muscles + equipment).
+  Search (names + aliases) flattens to one ranked list. The data is one
+  SQL pass (`$queryRaw`, Postgres window functions: session count + the
+  latest two entries per exercise) plus the sets of the recent ones —
+  the only raw SQL in the app, because Prisma can't aggregate across the
+  workout relation and loading all ~3,500 entries was the alternative.
+- **Exercise page** (v1.4, `app/exercises/[id]/page.tsx`): eyebrow
+  equipment + primary muscles, "N sessions since …", the engine's
+  "Next time" target as the hero, Trends (insight rows), Records (rows
+  with dates), Progress (range picker beside the label, strength and
+  volume charts), History (every session newest first with its change,
+  rows open the workout page), Lifetime (3×3 grid), Notes.
+- Shared pieces: `ListRow`, `BackLink`, `ChangeLabel`, `SetsSummary`
+  (wraps between weight groups only).
 - Rollout is screen by screen; screens not yet redone keep the old
-  card style until their turn (next: Exercises, Progress, logging).
+  card style until their turn (next: Progress, logging).
 
 ## Export & backup
 

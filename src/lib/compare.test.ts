@@ -21,10 +21,18 @@ describe("compareTopSets", () => {
     expect(compareTopSets([s(45, 10)], [s(50, 6)])).toEqual({ kind: "weight", deltaKg: -5 });
   });
 
-  it("compares reps at the same weight", () => {
-    // The user's HS shoulder press: 50 × 6, 5, 5 after 50 × 5, 5, 4.
-    expect(compareTopSets([s(50, 6), s(50, 5), s(50, 5)], [s(50, 5), s(50, 5), s(50, 4)])).toEqual({ kind: "reps", delta: 1 });
+  it("compares total reps at the same top weight", () => {
+    // 50 × 6, 5, 5 after 50 × 5, 5, 4: 16 vs 14 reps at 50 kg.
+    expect(compareTopSets([s(50, 6), s(50, 5), s(50, 5)], [s(50, 5), s(50, 5), s(50, 4)])).toEqual({ kind: "reps", delta: 2 });
+    // The user's incline dumbbell press: same best set, one more rep in set 2.
+    expect(compareTopSets([s(42, 5), s(42, 5), s(42, 5)], [s(42, 5), s(42, 4), s(42, 5)])).toEqual({ kind: "reps", delta: 1 });
     expect(compareTopSets([s(50, 5)], [s(50, 5)])).toEqual({ kind: "same" });
+  });
+
+  it("only counts reps at the top weight, not back-off sets or warm-ups", () => {
+    expect(
+      compareTopSets([s(20, 12, "WARMUP"), s(42, 5), s(42, 5), s(40, 8)], [s(42, 5), s(42, 4), s(42, 5)]),
+    ).toEqual({ kind: "reps", delta: -4 });
   });
 
   it("treats bodyweight as 0 kg and handles no history", () => {
@@ -45,6 +53,7 @@ describe("describeComparison", () => {
     expect(describeComparison({ kind: "reps", delta: 1 })).toEqual({ label: "+1 rep", tone: "up" });
     expect(describeComparison({ kind: "reps", delta: -2 })).toEqual({ label: "−2 reps", tone: "down" });
     expect(describeComparison({ kind: "first" }).label).toBe("First time");
+    expect(describeComparison({ kind: "same" })).toEqual({ label: "Same", tone: "neutral" });
   });
 });
 

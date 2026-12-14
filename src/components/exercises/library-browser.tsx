@@ -1,110 +1,90 @@
 "use client";
 
-// Searchable library view. Same ranked name+alias search as the in-workout
-// picker, so "ohp" or "RDL" find the right exercise here too.
+// The Exercises tab, "yours first": recent lifts with their latest top set
+// and change, then what you've done before, then the rest of the library.
+// Same ranked name+alias search as the in-workout picker ("ohp", "RDL").
 import { Search, SearchX } from "lucide-react";
-import Link from "next/link";
 import { useMemo, useState } from "react";
-import { Badge } from "@/components/ui/badge";
-import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
-import {
-  CATEGORY_LABELS,
-  EQUIPMENT_LABELS,
-  MUSCLE_GROUP_LABELS,
-} from "@/lib/constants";
+import { ListGroup, ListRow, ListSection } from "@/components/ui/list";
+import { ChangeLabel } from "@/components/workout/change-label";
 import { searchExercises } from "@/lib/exercise-search";
-import type {
-  EquipmentType,
-  ExerciseCategory,
-  MuscleGroup,
-  MuscleRole,
-} from "@prisma/client";
+import { plural } from "@/lib/utils";
+import type { LibraryEntryDTO } from "@/types/workout";
 
-export type LibraryEntry = {
-  id: string;
-  name: string;
-  category: ExerciseCategory;
-  equipment: EquipmentType | null;
-  aliases: string[];
-  muscles: { muscle: MuscleGroup; role: MuscleRole }[];
-};
+const SECTIONS: { group: LibraryEntryDTO["group"]; title: string; action?: string }[] = [
+  { group: "recent", title: "Recent", action: "Last 4 weeks" },
+  { group: "earlier", title: "Earlier" },
+  { group: "new", title: "Not done yet" },
+];
 
-const CATEGORY_ORDER: ExerciseCategory[] = ["STRENGTH", "CARDIO", "MOBILITY"];
+function ExerciseRow({ exercise }: { exercise: LibraryEntryDTO }) {
+  return (
+    <ListRow
+      href={`/exercises/${exercise.id}`}
+      title={exercise.name}
+      subtitle={exercise.detail}
+      trailing={exercise.change && <ChangeLabel change={exercise.change} />}
+    />
+  );
+}
 
-export function LibraryBrowser({ exercises }: { exercises: LibraryEntry[] }) {
+export function LibraryBrowser({ exercises }: { exercises: LibraryEntryDTO[] }) {
   const [query, setQuery] = useState("");
   const trimmed = query.trim();
 
-  const visible = useMemo(() => {
-    if (!trimmed) return exercises;
-    return searchExercises(exercises, trimmed).map((match) => match.exercise);
-  }, [exercises, trimmed]);
-
-  const byCategory = CATEGORY_ORDER.map((category) => ({
-    category,
-    items: visible.filter((exercise) => exercise.category === category),
-  })).filter((group) => group.items.length > 0);
+  const results = useMemo(
+    () => (trimmed ? searchExercises(exercises, trimmed).map((match) => match.exercise) : []),
+    [exercises, trimmed],
+  );
 
   return (
     <>
-      <div className="relative mb-6">
-        <Search className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-fg-subtle" />
+      <label className="relative mb-6 block">
+        <Search
+          className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-fg-subtle"
+          aria-hidden
+        />
         <input
+          type="search"
           value={query}
           onChange={(event) => setQuery(event.target.value)}
-          placeholder="Search by name or alias…"
+          placeholder="Search by name or alias"
           aria-label="Search exercises"
-          className="w-full rounded-field border border-border bg-surface py-2.5 pr-3 pl-9 outline-none placeholder:text-fg-subtle focus:border-accent md:text-sm"
+          className="w-full rounded-field bg-surface py-2.5 pr-3 pl-9 text-base outline-none placeholder:text-fg-subtle focus:ring-2 focus:ring-accent/50 md:text-sm"
         />
-      </div>
+      </label>
 
-      {visible.length === 0 ? (
-        <EmptyState
-          icon={SearchX}
-          title="No exercises match"
-          description={`Nothing in the library matches “${trimmed}”. You can create custom exercises while logging a workout.`}
-        />
+      {trimmed ? (
+        results.length === 0 ? (
+          <EmptyState
+            icon={SearchX}
+            title="No exercises match"
+            description={`Nothing in the library matches “${trimmed}”. You can create custom exercises while logging a workout.`}
+          />
+        ) : (
+          <ListSection title={plural(results.length, "result")}>
+            <ListGroup>
+              {results.map((exercise) => (
+                <ExerciseRow key={exercise.id} exercise={exercise} />
+              ))}
+            </ListGroup>
+          </ListSection>
+        )
       ) : (
-        <div className="space-y-10">
-          {byCategory.map(({ category, items }) => (
-            <section key={category}>
-              <h2 className="mb-3 text-xs font-medium tracking-wide text-fg-subtle uppercase">
-                {CATEGORY_LABELS[category]} · {items.length}
-              </h2>
-              <div className="grid gap-3 sm:grid-cols-2">
+        SECTIONS.map(({ group, title, action }) => {
+          const items = exercises.filter((exercise) => exercise.group === group);
+          if (items.length === 0) return null;
+          return (
+            <ListSection key={group} title={title} action={action ?? String(items.length)}>
+              <ListGroup>
                 {items.map((exercise) => (
-                  <Link key={exercise.id} href={`/exercises/${exercise.id}`}>
-                    <Card className="h-full p-5 transition-colors hover:border-border-strong">
-                      <div className="flex items-start justify-between gap-3">
-                        <h3 className="text-sm font-semibold tracking-tight">
-                          {exercise.name}
-                        </h3>
-                        {exercise.equipment && (
-                          <Badge variant="outline">
-                            {EQUIPMENT_LABELS[exercise.equipment]}
-                          </Badge>
-                        )}
-                      </div>
-                      <div className="mt-3 flex flex-wrap gap-1.5">
-                        {exercise.muscles.map((mapping) => (
-                          <Badge
-                            key={mapping.muscle}
-                            variant={
-                              mapping.role === "PRIMARY" ? "accent" : "default"
-                            }
-                          >
-                            {MUSCLE_GROUP_LABELS[mapping.muscle]}
-                          </Badge>
-                        ))}
-                      </div>
-                    </Card>
-                  </Link>
+                  <ExerciseRow key={exercise.id} exercise={exercise} />
                 ))}
-              </div>
-            </section>
-          ))}
-        </div>
+              </ListGroup>
+            </ListSection>
+          );
+        })
       )}
     </>
   );
