@@ -1,5 +1,5 @@
 // This-week summary for the Today screen, in the user's time zone.
-import { mondayMs } from "./dates";
+import { mondayDayOf } from "./dates";
 import { zonedParts } from "./timezone";
 
 /** Index of `date`'s weekday with Monday = 0 … Sunday = 6. */
@@ -9,10 +9,10 @@ export function weekdayIndex(date: Date, timeZone: string): number {
 
 /** Monday-first flags: which days of the current week have a workout. */
 export function trainedDaysThisWeek(dates: Date[], now: Date, timeZone: string): boolean[] {
-  const thisMonday = mondayMs(now, timeZone);
+  const thisMonday = mondayDayOf(now, timeZone);
   const days = Array<boolean>(7).fill(false);
   for (const date of dates) {
-    if (mondayMs(date, timeZone) === thisMonday) days[weekdayIndex(date, timeZone)] = true;
+    if (mondayDayOf(date, timeZone) === thisMonday) days[weekdayIndex(date, timeZone)] = true;
   }
   return days;
 }
@@ -23,10 +23,12 @@ export function trainedDaysThisWeek(dates: Date[], now: Date, timeZone: string):
  * count without "of N").
  */
 export function usualPerWeek(dates: Date[], now: Date, timeZone: string, weeks = 8): number {
-  const end = mondayMs(now, timeZone);
-  let start = end;
-  // Step back week by week (DST-safe: some weeks are 167 or 169 hours).
-  for (let i = 0; i < weeks; i += 1) start = mondayMs(new Date(start - 1), timeZone);
-  const count = dates.filter((date) => date.getTime() >= start && date.getTime() < end).length;
+  // Weeks as Monday day numbers (DST-safe: some weeks are 167 or 169 hours).
+  const end = mondayDayOf(now, timeZone);
+  const start = end - 7 * weeks;
+  const count = dates.filter((date) => {
+    const monday = mondayDayOf(date, timeZone);
+    return monday >= start && monday < end;
+  }).length;
   return Math.round(count / weeks);
 }

@@ -3,7 +3,8 @@ import { detectExerciseProgress } from "./progress";
 import { measureSessions } from "./session-metrics";
 import type { AnalyticsSet } from "./types";
 
-const NOW = new Date(2026, 6, 8);
+const UTC = "UTC";
+const NOW = new Date("2026-07-08T12:00:00Z");
 const DAY = 24 * 60 * 60 * 1000;
 const daysAgo = (days: number) => new Date(NOW.getTime() - days * DAY);
 
@@ -19,7 +20,7 @@ const weighted = (days: number, weightKg: number, reps = 8) => ({
 });
 
 const types = (sessions: Parameters<typeof measureSessions>[0]) =>
-  detectExerciseProgress(measureSessions(sessions), NOW).map((i) => i.type);
+  detectExerciseProgress(measureSessions(sessions), NOW, UTC).map((i) => i.type);
 
 describe("detectExerciseProgress", () => {
   it("returns nothing for an empty history", () => {
@@ -36,6 +37,7 @@ describe("detectExerciseProgress", () => {
     const insights = detectExerciseProgress(
       measureSessions([weighted(35, 80), weighted(7, 85)]),
       NOW,
+      UTC,
     );
     const improving = insights.find((i) => i.type === "improving");
     expect(improving).toBeDefined();
@@ -67,6 +69,7 @@ describe("detectExerciseProgress", () => {
         { date: daysAgo(7), sets: [w(null, 10)] },
       ]),
       NOW,
+      UTC,
     );
     const improving = insights.find((i) => i.type === "improving");
     expect(improving).toBeDefined();
@@ -91,5 +94,22 @@ describe("detectExerciseProgress", () => {
       { date: daysAgo(3), sets: [w(80, 4)] }, // 320 vs 1280 avg
     ];
     expect(types(sessions)).toContain("volume-drop");
+  });
+
+  it("counts inactivity in calendar days in the user's zone", () => {
+    // Last: Mon 22 Jun 22:00 in Shanghai. Now: Mon 6 Jul 08:00 — 14 calendar
+    // days, though only 13 days and 10 hours have passed.
+    const last = { date: new Date("2026-06-22T14:00:00Z"), sets: [w(80, 8)] };
+    const now = new Date("2026-07-06T00:00:00Z");
+    const insights = detectExerciseProgress(measureSessions([last]), now, "Asia/Shanghai");
+    const inactive = insights.find((i) => i.type === "inactive");
+    expect(inactive?.message).toBe("Not trained in 14 days");
+    expect(inactive?.detail).toBe("Last session 22 Jun");
+  });
+
+  it("names the last session's day in the user's zone", () => {
+    const last = { date: new Date("2026-06-01T23:30:00Z"), sets: [w(80, 8)] }; // 2 Jun, 07:30 in Shanghai
+    const insights = detectExerciseProgress(measureSessions([last]), NOW, "Asia/Shanghai");
+    expect(insights.find((i) => i.type === "inactive")?.detail).toBe("Last session 2 Jun");
   });
 });

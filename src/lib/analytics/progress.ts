@@ -2,6 +2,8 @@
 // applied consistently: compare the best result of the last 28 days against
 // the 28 days before that. Windowed comparison is robust to single-session
 // noise and every insight can state exactly why it fired.
+import { formatDayMonth } from "@/lib/dates";
+import { calendarDaysBetween } from "@/lib/timezone";
 import type { MeasuredSession } from "./types";
 
 export type InsightTone = "positive" | "neutral" | "warning";
@@ -73,23 +75,20 @@ export function windowedTrend(
 export function detectExerciseProgress(
   sessions: MeasuredSession[],
   now: Date,
+  timeZone: string,
 ): ExerciseInsight[] {
   const insights: ExerciseInsight[] = [];
   if (sessions.length === 0) return insights;
 
   const last = sessions[sessions.length - 1];
-  const daysSinceLast = Math.floor(
-    (now.getTime() - last.date.getTime()) / DAY_MS,
-  );
+  // Calendar days in the user's zone: last Monday → this Monday is 7.
+  const daysSinceLast = calendarDaysBetween(last.date, now, timeZone);
   if (daysSinceLast >= INACTIVE_AFTER_DAYS) {
     insights.push({
       type: "inactive",
       tone: "warning",
       message: `Not trained in ${daysSinceLast} days`,
-      detail: `Last session ${last.date.toLocaleDateString("en-GB", {
-        day: "numeric",
-        month: "short",
-      })}`,
+      detail: `Last session ${formatDayMonth(last.date, timeZone)}`,
     });
   }
 

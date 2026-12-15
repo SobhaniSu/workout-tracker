@@ -60,9 +60,28 @@ describe("detectDuplicates", () => {
   });
 
   it("flags same-date collisions inside one import without blocking them", () => {
-    const parsed = [workout({}), workout({})];
-    const { duplicateIndexes, intraDuplicateIndexes } = detectDuplicates(parsed, []);
+    const second = workout({
+      name: "Cardio",
+      exercises: [{ rawName: "Rowing", notes: null, issues: [], sets: [{ type: "WORKING", weightKg: null, reps: 20, raw: "20", lowConfidence: false }] }],
+    });
+    const parsed = [workout({ name: "Push" }), second];
+    const { duplicateIndexes, intraDuplicateIndexes, copyIndexes } = detectDuplicates(parsed, []);
     expect(duplicateIndexes.size).toBe(0);
     expect([...intraDuplicateIndexes]).toEqual([1]);
+    expect(copyIndexes.size).toBe(0);
+  });
+
+  it("marks an exact copy inside one import (the same chunk pasted twice)", () => {
+    const parsed = [workout({ name: "Push" }), workout({ date: "2023-03-14" }), workout({ name: " push " })];
+    const { intraDuplicateIndexes, copyIndexes } = detectDuplicates(parsed, []);
+    expect([...intraDuplicateIndexes]).toEqual([2]);
+    expect([...copyIndexes]).toEqual([2]);
+  });
+
+  it("doesn't call it a copy when any set differs", () => {
+    const heavier = workout({
+      exercises: [{ rawName: "Bench", notes: null, issues: [], sets: [{ type: "WORKING", weightKg: 82.5, reps: 8, raw: "82.5x8", lowConfidence: false }] }],
+    });
+    expect(detectDuplicates([workout({}), heavier], []).copyIndexes.size).toBe(0);
   });
 });

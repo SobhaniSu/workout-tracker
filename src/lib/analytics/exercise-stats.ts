@@ -1,5 +1,7 @@
 // Lifetime statistics for one exercise, from completed sessions only.
-import { mondayMs, WEEK_MS } from "@/lib/dates";
+// Weeks and gaps are calendar weeks and days in the user's zone.
+import { mondayDayOf } from "@/lib/dates";
+import { zonedDay } from "@/lib/timezone";
 import type { MeasuredSession } from "./types";
 
 export type LifetimeStats = {
@@ -17,15 +19,15 @@ export type LifetimeStats = {
   avgDaysBetweenSessions: number | null;
 };
 
-const DAY_MS = 24 * 60 * 60 * 1000;
-
-function longestWeeklyRun(dates: Date[]): number {
-  const weeks = [...new Set(dates.map((date) => mondayMs(date)))].sort((a, b) => a - b);
+function longestWeeklyRun(dates: Date[], timeZone: string): number {
+  const weeks = [...new Set(dates.map((date) => mondayDayOf(date, timeZone)))].sort(
+    (a, b) => a - b,
+  );
   let longest = 0;
   let run = 0;
   let previous: number | null = null;
   for (const week of weeks) {
-    run = previous !== null && week - previous === WEEK_MS ? run + 1 : 1;
+    run = previous !== null && week - previous === 7 ? run + 1 : 1;
     previous = week;
     if (run > longest) longest = run;
   }
@@ -34,6 +36,7 @@ function longestWeeklyRun(dates: Date[]): number {
 
 export function computeLifetimeStats(
   sessions: MeasuredSession[],
+  timeZone: string,
 ): LifetimeStats | null {
   if (sessions.length === 0) return null;
 
@@ -63,11 +66,10 @@ export function computeLifetimeStats(
     }
   }
 
+  // Calendar days between sessions (Mon → Thu = 3), whatever the hour.
   const gaps: number[] = [];
   for (let i = 1; i < sessions.length; i++) {
-    gaps.push(
-      (sessions[i].date.getTime() - sessions[i - 1].date.getTime()) / DAY_MS,
-    );
+    gaps.push(zonedDay(sessions[i].date, timeZone) - zonedDay(sessions[i - 1].date, timeZone));
   }
 
   return {
@@ -84,7 +86,10 @@ export function computeLifetimeStats(
     avgSessionVolumeKg: Math.round(totalVolumeKg / sessions.length),
     heaviestWeightKg,
     bestE1rm,
-    longestWeeklyStreak: longestWeeklyRun(sessions.map((s) => s.date)),
+    longestWeeklyStreak: longestWeeklyRun(
+      sessions.map((s) => s.date),
+      timeZone,
+    ),
     avgDaysBetweenSessions:
       gaps.length === 0
         ? null

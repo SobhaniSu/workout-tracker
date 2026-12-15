@@ -4,6 +4,7 @@
 import { computePrHistory } from "@/lib/pr-engine";
 import { normalizeName } from "@/lib/import/matching";
 import { prisma } from "@/lib/prisma";
+import { workoutDayKey } from "@/lib/timezone";
 import { buildExerciseSessions } from "./prs";
 import { getOwnerUser } from "./user";
 
@@ -45,7 +46,8 @@ export async function getDataCounts(): Promise<IntegrityReport["counts"]> {
   return { workouts, sets, exercises, records, templates };
 }
 
-export async function runIntegrityChecks(): Promise<IntegrityReport> {
+/** `timeZone` only shapes the dates in issue text — the user's calendar day. */
+export async function runIntegrityChecks(timeZone: string): Promise<IntegrityReport> {
   const user = await getOwnerUser();
   const issues: IntegrityIssue[] = [];
   const counts = await getDataCounts();
@@ -58,13 +60,13 @@ export async function runIntegrityChecks(): Promise<IntegrityReport> {
       deletedAt: null,
       date: { lt: new Date(Date.now() - DAY_MS) },
     },
-    select: { id: true, name: true, date: true },
+    select: { id: true, name: true, date: true, importBatchId: true },
   });
   for (const workout of staleActive) {
     issues.push({
       check: "stale-active",
       level: "warn",
-      detail: `“${workout.name}” has been in progress since ${workout.date.toISOString().slice(0, 10)} — finish or discard it`,
+      detail: `“${workout.name}” has been in progress since ${workoutDayKey(workout, timeZone)} — finish or discard it`,
     });
   }
 
@@ -76,13 +78,13 @@ export async function runIntegrityChecks(): Promise<IntegrityReport> {
       deletedAt: null,
       exercises: { none: { sets: { some: { completedAt: { not: null } } } } },
     },
-    select: { id: true, name: true, date: true },
+    select: { id: true, name: true, date: true, importBatchId: true },
   });
   for (const workout of emptyCompleted) {
     issues.push({
       check: "empty-completed",
       level: "warn",
-      detail: `Completed workout “${workout.name}” (${workout.date.toISOString().slice(0, 10)}) has no completed sets`,
+      detail: `Completed workout “${workout.name}” (${workoutDayKey(workout, timeZone)}) has no completed sets`,
     });
   }
 

@@ -8,6 +8,7 @@ import {
   undoImportBatch,
   type CommitWorkout,
 } from "@/server/services/import";
+import { getUserTimeZone } from "@/server/timezone";
 import type { ActionResult } from "@/types/workout";
 
 async function run<T>(fn: () => Promise<T>): Promise<ActionResult<T>> {
@@ -23,8 +24,8 @@ async function run<T>(fn: () => Promise<T>): Promise<ActionResult<T>> {
 }
 
 export async function prepareImportAction(input: { text: string }) {
-  return run(() =>
-    prepareImport(z.string().min(1).max(2_000_000).parse(input.text)),
+  return run(async () =>
+    prepareImport(z.string().min(1).max(2_000_000).parse(input.text), await getUserTimeZone()),
   );
 }
 
@@ -81,7 +82,11 @@ export async function commitImportAction(input: {
     const result = commitSchema.safeParse(input);
     if (!result.success) throw new Error(describeCommitIssue(input, result.error));
     const parsed = result.data;
-    return commitImport(parsed.workouts as CommitWorkout[], parsed.learnAliases);
+    return commitImport(
+      parsed.workouts as CommitWorkout[],
+      await getUserTimeZone(),
+      parsed.learnAliases,
+    );
   });
 }
 

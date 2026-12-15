@@ -1,11 +1,12 @@
 import { buildExportJson } from "@/server/services/export";
 import { UnauthorizedError } from "@/server/services/user";
+import { getUserTimeZone } from "@/server/timezone";
 
 export const dynamic = "force-dynamic";
 
 export async function GET() {
   try {
-    const { filename, json } = await buildExportJson();
+    const { filename, json } = await buildExportJson(await getUserTimeZone());
     return new Response(json, {
       headers: {
         "Content-Type": "application/json; charset=utf-8",

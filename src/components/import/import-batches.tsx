@@ -43,7 +43,7 @@ export function ImportBatches({ batches }: { batches: ImportBatchDTO[] }) {
               <p className="text-sm font-medium">
                 {batch.batchId === "sample-data"
                   ? "Sample data"
-                  : `Import · ${new Date(batch.importedAt).toLocaleDateString("en-GB")}`}
+                  : `Import · ${batch.importedLabel}`}
               </p>
               <p className="text-xs text-fg-subtle tabular-nums">
                 {plural(batch.workouts, "workout")} · {batch.firstDate} –{" "}

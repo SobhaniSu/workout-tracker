@@ -41,10 +41,10 @@ export default async function TodayPage() {
   const [user, timeZone] = await Promise.all([getOwnerUser(), getUserTimeZone()]);
 
   const [sources, nextUp, recent, insights, workoutDates] = await Promise.all([
-    getStartSources(),
+    getStartSources(timeZone),
     getNextUp(now),
     getWorkoutHistory(3),
-    getDashboardInsights(2),
+    getDashboardInsights(timeZone, 2),
     prisma.workout.findMany({
       where: { userId: user.id, completedAt: { not: null }, deletedAt: null },
       select: { date: true },

@@ -44,7 +44,7 @@ export default async function ProgressPage({
   const now = new Date();
   const [review, insights] = await Promise.all([
     getProgressReview(period, timeZone),
-    getInsightFeed(),
+    getInsightFeed(timeZone),
   ]);
 
   const empty =

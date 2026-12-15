@@ -3,20 +3,23 @@
 // spreadsheets. Every export runs the integrity audit and embeds the result —
 // a backup you can't trust isn't a backup.
 import { prisma } from "@/lib/prisma";
+import { workoutDayKey, zonedDayKey } from "@/lib/timezone";
 import { APP_VERSION } from "@/lib/version";
 import { runIntegrityChecks } from "./integrity";
 import { getOwnerUser } from "./user";
 
-function stamp(): string {
-  return new Date().toISOString().slice(0, 10).replace(/-/g, "");
+// Days a person reads (the CSV date column, the filename) are calendar days
+// in their zone; instants in the JSON archive stay full ISO timestamps.
+function stamp(timeZone: string): string {
+  return zonedDayKey(new Date(), timeZone).replace(/-/g, "");
 }
 
-export async function buildExportJson(): Promise<{
+export async function buildExportJson(timeZone: string): Promise<{
   filename: string;
   json: string;
 }> {
   const user = await getOwnerUser();
-  const integrity = await runIntegrityChecks();
+  const integrity = await runIntegrityChecks(timeZone);
 
   const [exercises, workouts, templates, goals, bodyMetrics] =
     await Promise.all([
@@ -129,7 +132,7 @@ export async function buildExportJson(): Promise<{
   };
 
   return {
-    filename: `workout-tracker-export-${stamp()}.json`,
+    filename: `workout-tracker-export-${stamp(timeZone)}.json`,
     json: JSON.stringify(payload, null, 2),
   };
 }
@@ -141,7 +144,7 @@ function csvField(value: string | number | null): string {
 }
 
 /** One row per completed set — the spreadsheet-friendly view of history. */
-export async function buildSetsCsv(): Promise<{
+export async function buildSetsCsv(timeZone: string): Promise<{
   filename: string;
   csv: string;
 }> {
@@ -167,7 +170,7 @@ export async function buildSetsCsv(): Promise<{
     "date,workout,location,exercise,set,type,weight_kg,reps,rpe",
   ];
   for (const workout of workouts) {
-    const date = workout.date.toISOString().slice(0, 10);
+    const date = workoutDayKey(workout, timeZone);
     for (const entry of workout.exercises) {
       entry.sets.forEach((set, index) => {
         rows.push(
@@ -188,7 +191,7 @@ export async function buildSetsCsv(): Promise<{
   }
 
   return {
-    filename: `workout-tracker-sets-${stamp()}.csv`,
+    filename: `workout-tracker-sets-${stamp(timeZone)}.csv`,
     csv: rows.join("\n") + "\n",
   };
 }

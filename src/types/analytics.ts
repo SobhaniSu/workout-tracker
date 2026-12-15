@@ -88,6 +88,8 @@ export type TimelineEventDTO = {
 };
 
 export type TimelineMonthDTO = {
+  /** "2026-12" — stable across pages; the label is for display only. */
+  key: string;
   /** "December 2026", in the user's zone. */
   label: string;
   workouts: number;
@@ -98,6 +100,8 @@ export type TimelineMonthDTO = {
 export type TimelinePageDTO = {
   months: TimelineMonthDTO[];
   nextCursor: string | null;
+  /** The zone the months were cut in; later pages are asked for in the same one. */
+  timeZone: string;
 };
 
 // ── Progress tab (v1.5) ───────────────────────────────────────────────

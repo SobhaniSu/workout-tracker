@@ -4,14 +4,16 @@ import { ImportFlow } from "@/components/import/import-flow";
 import { PageHeader } from "@/components/ui/page-header";
 import { getExerciseLibrary } from "@/server/services/exercises";
 import { getImportBatches } from "@/server/services/import";
+import { getUserTimeZone } from "@/server/timezone";
 
 export const metadata: Metadata = { title: "Import" };
 export const dynamic = "force-dynamic";
 
 export default async function ImportPage() {
+  const timeZone = await getUserTimeZone();
   const [library, batches] = await Promise.all([
     getExerciseLibrary(),
-    getImportBatches(),
+    getImportBatches(timeZone),
   ]);
   return (
     <>

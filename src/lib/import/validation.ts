@@ -42,31 +42,51 @@ export function validateParsedWorkout(
   return issues;
 }
 
+/** Same date, name, exercises and sets — the same session written twice. */
+function sessionSignature(workout: ParsedWorkout): string {
+  const text = (value: string | null) => (value ?? "").trim().replace(/\s+/g, " ").toLowerCase();
+  return JSON.stringify([
+    workout.date,
+    text(workout.name),
+    workout.exercises.map((exercise) => [
+      text(exercise.rawName),
+      exercise.sets.map((set) => [set.type, set.weightKg, set.reps]),
+    ]),
+  ]);
+}
+
 /**
  * Duplicate detection: a parsed workout whose date already holds a workout
  * in the database is a duplicate (excluded by default, importable by
  * explicit choice). Same-date collisions inside the import are flagged but
- * allowed — two sessions on one day is legitimate.
+ * allowed — two sessions on one day is legitimate — unless the later one is
+ * an exact copy of an earlier one (the same chunk pasted twice): copies are
+ * duplicates too.
  */
 export function detectDuplicates(
   workouts: ParsedWorkout[],
   existing: ExistingWorkoutSummary[],
-): { duplicateIndexes: Set<number>; intraDuplicateIndexes: Set<number> } {
+): {
+  duplicateIndexes: Set<number>;
+  intraDuplicateIndexes: Set<number>;
+  copyIndexes: Set<number>;
+} {
   const existingDates = new Set(existing.map((w) => w.date));
   const duplicateIndexes = new Set<number>();
-  const seenDates = new Map<string, number>();
+  const seenDates = new Set<string>();
+  const seenSessions = new Set<string>();
   const intraDuplicateIndexes = new Set<number>();
+  const copyIndexes = new Set<number>();
 
   workouts.forEach((workout, index) => {
     if (workout.date === null) return;
     if (existingDates.has(workout.date)) duplicateIndexes.add(index);
-    const firstSeen = seenDates.get(workout.date);
-    if (firstSeen !== undefined) {
-      intraDuplicateIndexes.add(index);
-    } else {
-      seenDates.set(workout.date, index);
-    }
+    if (seenDates.has(workout.date)) intraDuplicateIndexes.add(index);
+    seenDates.add(workout.date);
+    const signature = sessionSignature(workout);
+    if (seenSessions.has(signature)) copyIndexes.add(index);
+    seenSessions.add(signature);
   });
 
-  return { duplicateIndexes, intraDuplicateIndexes };
+  return { duplicateIndexes, intraDuplicateIndexes, copyIndexes };
 }

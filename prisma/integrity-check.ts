@@ -5,7 +5,9 @@ import { runIntegrityChecks } from "../src/server/services/integrity";
 import { runAsSystem } from "../src/server/services/user";
 
 async function main() {
-  const report = await runAsSystem(() => runIntegrityChecks());
+  // Issue dates in this machine's zone — the CLI runs where the user is.
+  const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const report = await runAsSystem(() => runIntegrityChecks(timeZone));
   const { counts } = report;
   console.log(
     `Integrity check @ ${report.checkedAt}\n` +

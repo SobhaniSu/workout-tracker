@@ -7,7 +7,6 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Sheet } from "@/components/ui/sheet";
-import { formatShortDate } from "@/lib/dates";
 import { cn, plural } from "@/lib/utils";
 import { startWorkoutAction } from "@/server/actions/workouts";
 import type { StartSourcesDTO } from "@/types/workout";
@@ -188,7 +187,7 @@ export function StartWorkoutSheet({
               <span className="block text-sm font-semibold">
                 {sources.lastWorkout.name}
                 <span className="ml-2 text-xs font-normal text-fg-subtle">
-                  {formatShortDate(sources.lastWorkout.date)}
+                  {sources.lastWorkout.dateLabel}
                 </span>
               </span>
               <span className="mt-0.5 block truncate text-xs text-fg-muted">
@@ -258,7 +257,7 @@ export function StartWorkoutSheet({
             >
               <span className="text-sm font-medium">{recent.name}</span>
               <span className="text-xs text-fg-subtle">
-                {formatShortDate(recent.date)} · {plural(recent.exerciseNames.length, "exercise")}
+                {recent.dateLabel} · {plural(recent.exerciseNames.length, "exercise")}
               </span>
             </button>
           ))}

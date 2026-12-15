@@ -13,7 +13,7 @@ export const dynamic = "force-dynamic";
 
 export default async function WorkoutsPage() {
   const timeZone = await getUserTimeZone();
-  const [sources, page] = await Promise.all([getStartSources(), getTimeline(timeZone)]);
+  const [sources, page] = await Promise.all([getStartSources(timeZone), getTimeline(timeZone)]);
 
   return (
     <div className="mx-auto max-w-2xl">
@@ -28,7 +28,9 @@ export default async function WorkoutsPage() {
           description="Every session you finish, with its records and notes, shows up here by month."
         />
       ) : (
-        <TimelineView initial={page} />
+        // Keyed by zone: after a zone change (travel) the refreshed page's
+        // months are cut in the new zone, and the list starts over from them.
+        <TimelineView key={page.timeZone} initial={page} />
       )}
     </div>
   );

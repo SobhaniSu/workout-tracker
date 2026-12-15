@@ -1,11 +1,12 @@
 import { buildSetsCsv } from "@/server/services/export";
 import { UnauthorizedError } from "@/server/services/user";
+import { getUserTimeZone } from "@/server/timezone";
 
 export const dynamic = "force-dynamic";
 
 export async function GET() {
   try {
-    const { filename, csv } = await buildSetsCsv();
+    const { filename, csv } = await buildSetsCsv(await getUserTimeZone());
     return new Response(csv, {
       headers: {
         "Content-Type": "text/csv; charset=utf-8",

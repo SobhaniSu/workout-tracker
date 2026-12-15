@@ -17,12 +17,8 @@ import { MUSCLE_GROUP_LABELS, PR_TYPE_LABELS } from "@/lib/constants";
 import { formatMonthYear, weekdayAndDay } from "@/lib/dates";
 import { setVolumeKg } from "@/lib/formulas";
 import { prisma } from "@/lib/prisma";
-import {
-  buildProgressReview,
-  progressWindow,
-  startOfDay,
-} from "@/lib/progress-review";
-import { startOfZonedDay, zonedParts } from "@/lib/timezone";
+import { buildProgressReview, progressWindow } from "@/lib/progress-review";
+import { calendarDaysBetween, startOfDay, startOfZonedDay, zonedParts } from "@/lib/timezone";
 import { formatWeight } from "@/lib/utils";
 import type {
   CurrentPRDTO,
@@ -97,6 +93,7 @@ async function getExerciseSessionRows(
 
 export async function getExerciseAnalytics(
   exerciseId: string,
+  timeZone: string,
 ): Promise<ExerciseAnalyticsDTO | null> {
   const user = await getOwnerUser();
   const exercise = await prisma.exercise.findFirst({
@@ -145,9 +142,9 @@ export async function getExerciseAnalytics(
       muscles: exercise.muscles.map((m) => ({ muscle: m.muscle, role: m.role })),
     },
     sessions,
-    stats: computeLifetimeStats(measured),
+    stats: computeLifetimeStats(measured, timeZone),
     currentPRs: [...bestByType.values()],
-    insights: detectExerciseProgress(measured, new Date()),
+    insights: detectExerciseProgress(measured, new Date(), timeZone),
     recommendation: recommendNextSession(measured),
   };
 }
@@ -178,12 +175,18 @@ const BALANCE_THRESHOLD = 0.25;
  * the full feed.
  */
 export async function getDashboardInsights(
+  timeZone: string,
   limit = 3,
 ): Promise<DashboardInsightDTO[]> {
-  return (await getInsightFeed()).slice(0, limit);
+  return (await getInsightFeed(timeZone)).slice(0, limit);
 }
 
-export async function getInsightFeed(): Promise<DashboardInsightDTO[]> {
+/**
+ * Rolling windows (28 days, 90 days) are measured in hours; the one count
+ * the user reads as days ("No back work in 12 days") is calendar days in
+ * their zone.
+ */
+export async function getInsightFeed(timeZone: string): Promise<DashboardInsightDTO[]> {
   const user = await getOwnerUser();
   const now = new Date();
   const since = new Date(now.getTime() - 90 * DAY_MS);
@@ -326,7 +329,7 @@ export async function getInsightFeed(): Promise<DashboardInsightDTO[]> {
   }
   let mostNeglected: { muscle: MuscleGroup; days: number } | null = null;
   for (const [muscle, time] of lastTrained) {
-    const days = Math.floor((now.getTime() - time) / DAY_MS);
+    const days = calendarDaysBetween(new Date(time), now, timeZone);
     if (days >= NEGLECT_AFTER_DAYS && (!mostNeglected || days > mostNeglected.days)) {
       mostNeglected = { muscle, days };
     }
@@ -481,7 +484,7 @@ export async function getTimeline(
     orderBy: { date: "desc" },
     select: { date: true },
   });
-  if (!newest) return { months: [], nextCursor: null };
+  if (!newest) return { months: [], nextCursor: null, timeZone };
 
   const top = zonedParts(newest.date, timeZone);
   const firstMonth = top.year * 12 + (top.month - 1) - (TIMELINE_MONTHS_PER_PAGE - 1);
@@ -507,7 +510,8 @@ export async function getTimeline(
 
   const months = new Map<string, TimelineMonthDTO>();
   for (const workout of workouts) {
-    const label = formatMonthYear(workout.date, timeZone);
+    const parts = zonedParts(workout.date, timeZone);
+    const key = `${parts.year}-${String(parts.month).padStart(2, "0")}`;
     const { weekday, day } = weekdayAndDay(workout.date, timeZone);
     const event: TimelineEventDTO = {
       kind: "workout",
@@ -523,10 +527,19 @@ export async function getTimeline(
       notes: workout.notes,
       prCount: workout._count.records,
     };
-    const month = months.get(label) ?? { label, workouts: 0, events: [] };
+    const month = months.get(key) ?? {
+      key,
+      label: formatMonthYear(workout.date, timeZone),
+      workouts: 0,
+      events: [],
+    };
     month.workouts += 1;
     month.events.push(event);
-    months.set(label, month);
+    months.set(key, month);
   }
-  return { months: [...months.values()], nextCursor: older ? cutoff.toISOString() : null };
+  return {
+    months: [...months.values()],
+    nextCursor: older ? cutoff.toISOString() : null,
+    timeZone,
+  };
 }

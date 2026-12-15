@@ -9,7 +9,7 @@ import {
 } from "./notes-parser";
 
 describe("parseDateHeader", () => {
-  const ctx = { now: new Date(2026, 11, 13), lastYear: null };
+  const ctx = { today: "2026-12-13", lastYear: null };
 
   it("reads a dotted date with the title attached or spaced", () => {
     expect(parseDateHeader("11.11.23Push", ctx)).toMatchObject({ date: "2023-11-11", title: "Push" });
@@ -127,8 +127,8 @@ describe("splitJoinedReps", () => {
   });
 });
 
-const NOW = new Date(2026, 6, 8); // 8 Jul 2026
-const ctx = { now: NOW, lastYear: null };
+const TODAY = "2026-07-08"; // the user's calendar day
+const ctx = { today: TODAY, lastYear: null };
 
 describe("parseDateLine", () => {
   it("reads European numeric dates", () => {
@@ -150,10 +150,14 @@ describe("parseDateLine", () => {
   });
 
   it("infers missing years from context and never lands in the future", () => {
-    expect(parseDateLine("12.03.", { now: NOW, lastYear: 2023 })).toBe("2023-03-12");
+    expect(parseDateLine("12.03.", { today: TODAY, lastYear: 2023 })).toBe("2023-03-12");
     // 8 Dec would be in the future for Jul 2026 → previous year.
-    expect(parseDateLine("08.12.", { now: NOW, lastYear: null })).toBe("2025-12-08");
-    expect(parseDateLine("01.03.", { now: NOW, lastYear: null })).toBe("2026-03-01");
+    expect(parseDateLine("08.12.", { today: TODAY, lastYear: null })).toBe("2025-12-08");
+    expect(parseDateLine("01.03.", { today: TODAY, lastYear: null })).toBe("2026-03-01");
+    // "today" is the user's calendar day: 07:30 on 1 Jan in Shanghai is still
+    // 31 Dec on the UTC server, which used to file "01.01." under last year.
+    expect(parseDateLine("01.01.", { today: "2026-01-01", lastYear: null })).toBe("2026-01-01");
+    expect(parseDateLine("01.01.", { today: "2025-12-31", lastYear: null })).toBe("2025-01-01");
   });
 
   it("rejects non-dates and impossible dates", () => {
@@ -249,7 +253,7 @@ Klimmzüge
 `;
 
   it("splits workouts on date lines and attaches exercises", () => {
-    const result = parseNotesText(SAMPLE, { now: NOW });
+    const result = parseNotesText(SAMPLE, { today: TODAY });
     expect(result.workouts).toHaveLength(3);
     const [first, second, third] = result.workouts;
 
@@ -267,14 +271,14 @@ Klimmzüge
   });
 
   it("isolates unreadable lines instead of guessing", () => {
-    const result = parseNotesText(SAMPLE, { now: NOW });
+    const result = parseNotesText(SAMPLE, { today: TODAY });
     const second = result.workouts[1];
     expect(second.exercises[0].issues.some((i) => i.includes("random scribble"))).toBe(true);
     expect(result.unmatchedLines.some((l) => l.text.includes("random scribble"))).toBe(true);
   });
 
   it("collects content before the first date as unmatched", () => {
-    const result = parseNotesText("hello\n80x8\n12.03.2023\nBench\n80x8", { now: NOW });
+    const result = parseNotesText("hello\n80x8\n12.03.2023\nBench\n80x8", { today: TODAY });
     expect(result.unmatchedLines.map((l) => l.text)).toEqual(["hello", "80x8"]);
     expect(result.workouts).toHaveLength(1);
   });
@@ -282,7 +286,7 @@ Klimmzüge
   it("drops exercises that never got sets, with an issue", () => {
     const result = parseNotesText(
       "12.03.2023\nPush\nBench Press\nnotes about life became a paragraph here",
-      { now: NOW },
+      { today: TODAY },
     );
     expect(result.workouts[0].name).toBe("Push");
     expect(result.workouts[0].exercises).toHaveLength(0);
@@ -292,13 +296,13 @@ Klimmzüge
   });
 
   it("reads a lone exercise directly after the date via lookahead", () => {
-    const result = parseNotesText("16.03.2023\nKlimmzüge\n3x8", { now: NOW });
+    const result = parseNotesText("16.03.2023\nKlimmzüge\n3x8", { today: TODAY });
     expect(result.workouts[0].name).toBeNull();
     expect(result.workouts[0].exercises[0].rawName).toBe("Klimmzüge");
   });
 
   it("handles inline name-and-sets lines", () => {
-    const result = parseNotesText("12.03.2023\nBench 80x8 80x8", { now: NOW });
+    const result = parseNotesText("12.03.2023\nBench 80x8 80x8", { today: TODAY });
     expect(result.workouts[0].exercises[0]).toMatchObject({ rawName: "Bench" });
     expect(result.workouts[0].exercises[0].sets).toHaveLength(2);
   });

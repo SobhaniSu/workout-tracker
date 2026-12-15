@@ -239,7 +239,9 @@ async function main() {
   );
 
   // 7. Prove it.
-  const report = await runAsSystem(() => runIntegrityChecks());
+  const report = await runAsSystem(() =>
+    runIntegrityChecks(Intl.DateTimeFormat().resolvedOptions().timeZone),
+  );
   if (report.issues.length === 0) {
     console.log("Integrity audit: ✓ all checks passed.");
   } else {

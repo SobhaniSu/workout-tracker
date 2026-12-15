@@ -339,39 +339,75 @@ stages are parser-agnostic — a future CSV importer only adds a new parser.
 - Every mutation goes through a Zod-validated server action returning
   `ActionResult<T>` — clients never parse thrown errors.
 
-## Time zones (v1.1.7)
+## Time zones (v1.1.7, complete in v1.8)
 
-The server runs in UTC on Vercel; the user doesn't (and travels). Before
-1.1.7 the dashboard greeted with the server's clock, so at UTC+8 every
-daytime visit said "Good morning".
+The server runs in UTC on Vercel; the user doesn't (and travels — Shanghai,
+Toronto, Valencia). Every day, week and month the user reads is a calendar
+day in **their** zone; the runtime's own zone (server or browser) is never
+used for one.
 
 - The browser reports its IANA zone in a `tz` cookie
   (`components/timezone-sync.tsx`, in the root layout). On a new or changed
-  zone it refreshes the dashboard once; other pages just send the cookie
-  with their next request, so an open workout is never refreshed.
+  zone it refreshes the page once — unless it's a page you edit on
+  (`refreshesOnZoneChange`: the logger, workout/template editors, import),
+  which picks the cookie up on its next request. An open workout is never
+  refreshed under you. The cookie is rewritten on every visit: Safari caps
+  script-set cookies at 7 days, and a lapsed cookie means a UTC render.
 - Server code reads it with `getUserTimeZone()` (`server/timezone.ts`;
   invalid or missing values fall back to UTC). It is request-scoped: pages
-  and actions read it and pass the zone into services, because CLI
-  scripts call services outside a request.
-- `lib/timezone.ts` has the pure helpers: `zonedParts` (wall clock in a
-  zone), `startOfZonedDay` (local midnight as an instant, DST-safe).
-  `mondayOf(date, timeZone?)` and `weeklyStreak(…, timeZone?)` take an
-  optional zone; the streak steps back week by week via "the Monday before
-  this Monday", not `- 7 days`, because DST weeks are 167 or 169 hours.
-- Zone-aware today: dashboard greeting, date line, "This week" count,
-  streak, and the default "<Weekday> workout" name.
-- **Not yet zone-aware:** date labels in client lists (`formatShortDate`,
-  `toLocaleDateString` calls) and the exercise page's week/month chart
-  buckets (`lib/analytics/time-buckets.ts`) still use the runtime's zone.
-  The timeline, workout and exercise pages, and Progress (v1.5) format
-  and bucket on the server in the user's zone. Imported workouts are stored at
-  12:00 UTC, so they show the right day anywhere between UTC−11 and
-  UTC+11; a workout logged live before 08:00 at UTC+8 would show the
-  previous day in server-rendered lists. Fix together with the UI refresh,
-  via a zone context for client components. (Today's lists already use
-  the zone-aware `formatDayLabel`, v1.2.0.)
-- Imported workouts sit at 12:00 UTC, which can be "after now" on their
-  own day — never filter history with `date <= now` (v1.2.0 "Next up" bug).
+  and actions read it and pass the zone into services and pure lib
+  functions as a **required** parameter, because CLI scripts call services
+  outside a request (they pass the machine's zone).
+- `lib/timezone.ts` is the one calendar toolkit. `zonedParts` (wall clock
+  in a zone), `startOfZonedDay` (local midnight as an instant, DST-safe),
+  and day numbers (`dayNumber`, `calendarOf`, `zonedDay`, `startOfDay`,
+  `zonedDayKey`, `calendarDaysBetween`): a calendar day as one integer, so
+  "N days ago", "next Monday" and "the 1st of next month" are arithmetic on
+  days, never `± 24 h`. DST weeks are 167 or 169 hours; adding `WEEK_MS`
+  (removed in 1.8) is what broke the exercise chart's weeks in Madrid and
+  Toronto. **Step on integers, not instants:** weeks are Monday day numbers
+  (`mondayDayOf`, ± 7), months are month indexes (± 1); instants are only
+  derived at the end (query bounds, chart x values). An instant cursor
+  drifts across DST and stalled forever where DST skips midnight on a 1st
+  (Asunción 2023). `startOfZonedDay` returns a day's real first instant even
+  when DST moves midnight itself (skipped: Santiago, Havana, Azores; doubled:
+  Jerusalem 2001) — checked for every IANA zone, every 1st and Monday,
+  1995–2030. `lib/dates.ts` builds week math and every formatter on top,
+  by hand rather than `toLocaleDateString`.
+- **Client components get the zone as data, not a context.** Lists receive
+  labels already formatted on the server (`dateLabel` on start sources,
+  `importedLabel` on import batches); the exercise page passes `timeZone`
+  and a server `nowMs` into `AnalyticsPanel`/`StrengthChart`, so chart
+  buckets, ticks and tooltips match the history rows and the server render
+  matches hydration.
+- Counts read as days are calendar days: "Not trained in 14 days", "No back
+  work in 12 days", average days between sessions. Rolling windows (the
+  28-day trend, the 90-day insight fetch) stay in hours.
+- Import: dates in notes are the user's calendar days. The parser's
+  "today" is the user's day; commits store `<date>T12:00:00Z`; and an
+  existing workout's day is `workoutDayKey` — an imported row (noon UTC in
+  a batch) by its stored UTC date, a live row in the user's zone — so the
+  duplicate check works in every zone, UTC+12…+14 included. Two sessions on
+  one day inside an import are allowed (flagged for review) and commit
+  skips only dates that existed before the run (1.8 fix: it used to drop
+  the second one silently); an exact copy of an earlier workout in the same
+  import (same date, name, exercises and sets — a chunk pasted twice) is a
+  duplicate, unticked by default. Export CSV dates, batch ranges and integrity text
+  use `workoutDayKey` too; file names use the user's day.
+- Timeline paging carries the first page's zone (`TimelinePageDTO.timeZone`)
+  so a cursor is never reinterpreted in another zone; months are keyed
+  `YYYY-MM`, and the view is keyed by zone so a zone change starts over.
+- Imported workouts are stored at 12:00 UTC: the right day anywhere between
+  UTC−11 and UTC+11, and possibly "after now" on their own day — never
+  filter history with `date <= now` (v1.2.0 "Next up" bug). Live workouts
+  store the real instant (first one: 15 Dec 2026). **Known limit:** screens
+  and charts read every row in the user's zone, so from UTC+12 (New
+  Zealand, Fiji, Tonga, Kiribati) imported workouts show one day late.
+  Exact everywhere would need a stored calendar-day column for imported
+  rows (a migration); not worth it unless training there.
+- Tests pass zones explicitly and build instants with `Date.UTC`/ISO
+  strings; the suite passes with the machine set to UTC, Shanghai, Toronto
+  and Kiritimati (`TZ=… npx vitest run`).
 
 ## Design system: quiet lists (v1.2)
 

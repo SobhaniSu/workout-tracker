@@ -12,7 +12,7 @@ import { formatSet } from "./compare";
 import { MONTHS, MONTHS_LONG } from "./dates";
 import { epleyOneRepMax, setVolumeKg } from "./formulas";
 import { RECORD_ORDER, RECORD_SHORT, formatRecordValue } from "./record-format";
-import { startOfZonedDay, zonedParts } from "./timezone";
+import { calendarOf, dayNumber, startOfDay, zonedDay, zonedParts } from "./timezone";
 import { plural } from "./utils";
 import type {
   ProgressBucketDTO,
@@ -23,8 +23,6 @@ import type {
   ProgressStatDTO,
 } from "@/types/analytics";
 
-const DAY_MS = 86_400_000;
-
 /** Smallest best-set gain that counts as moving up (1%). */
 export const MOVER_MIN_CHANGE = 0.01;
 export const MOVER_LIMIT = 5;
@@ -33,34 +31,9 @@ export function parseProgressPeriod(value: unknown): ProgressPeriod {
   return value === "quarter" || value === "year" ? value : "month";
 }
 
-// ── Calendar days ─────────────────────────────────────────────────────
-
-/** Month may overflow either way (13 = January next year, 0 = December before). */
-function dayOf(year: number, month: number, day: number): number {
-  return Math.round(Date.UTC(year, month - 1, day) / DAY_MS);
-}
-
-function calendar(day: number) {
-  const date = new Date(day * DAY_MS);
-  return {
-    year: date.getUTCFullYear(),
-    month: date.getUTCMonth() + 1,
-    day: date.getUTCDate(),
-    weekday: date.getUTCDay(),
-  };
-}
-
-/** The user's calendar day of an instant. */
-export function zonedDay(date: Date, timeZone: string): number {
-  const p = zonedParts(date, timeZone);
-  return dayOf(p.year, p.month, p.day);
-}
-
-/** The instant a calendar day starts in the zone — query bounds. */
-export function startOfDay(day: number, timeZone: string): Date {
-  const c = calendar(day);
-  return startOfZonedDay(c.year, c.month, c.day, timeZone);
-}
+// Calendar days come from lib/timezone (shared with every other screen).
+const dayOf = dayNumber;
+const calendar = calendarOf;
 
 // ── Window ────────────────────────────────────────────────────────────
 

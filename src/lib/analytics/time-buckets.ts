@@ -1,7 +1,13 @@
 // Time-range filtering and adaptive bucketing for the volume chart. One
 // chart, honest bars: sessions for a month view, weeks for a quarter/half,
 // months for a year or lifetime. Empty buckets are kept so gaps are visible.
-import { mondayMs, WEEK_MS } from "@/lib/dates";
+// Weeks and months are calendar weeks and months in the user's zone, keyed
+// and stepped as integers — a Monday's day number (+ 7) or a month index
+// (+ 1). Instants are only derived for the chart: stepping an instant
+// cursor drifts across DST (167/169-hour weeks) and can stall where DST
+// skips midnight on the 1st.
+import { dayMonthLabel, formatDayMonth, mondayDayOf, monthShortYearLabel } from "@/lib/dates";
+import { dayNumber, startOfDay, zonedParts } from "@/lib/timezone";
 import type { MeasuredSession } from "./types";
 
 export type TimeRange = "30d" | "3m" | "6m" | "1y" | "all";
@@ -58,40 +64,54 @@ export type VolumeBucket = {
   sessions: number;
 };
 
-function shortDay(ms: number): string {
-  return new Date(ms).toLocaleDateString("en-GB", {
-    day: "numeric",
-    month: "short",
-  });
+/** Month index (year × 12 + month − 1) of the date's month in the zone. */
+function monthIndexOf(date: Date, timeZone: string): number {
+  const p = zonedParts(date, timeZone);
+  return p.year * 12 + p.month - 1;
 }
 
-function monthLabel(ms: number): string {
-  const date = new Date(ms);
-  return `${date.toLocaleDateString("en-GB", { month: "short" })} ’${String(
-    date.getFullYear(),
-  ).slice(2)}`;
+const yearOf = (index: number) => Math.floor(index / 12);
+const monthOf = (index: number) => (index % 12) + 1;
+
+/** The instant a month index starts (the 1st, 00:00) in the zone. */
+function monthStartMs(index: number, timeZone: string): number {
+  return startOfDay(dayNumber(yearOf(index), monthOf(index), 1), timeZone).getTime();
 }
 
-function monthStartMs(date: Date): number {
-  return new Date(date.getFullYear(), date.getMonth(), 1).getTime();
+/**
+ * Month-start ticks (local midnight on the 1st) between two instants, thinned
+ * to at most `max` — evenly spaced day ticks repeat month labels on long
+ * ranges.
+ */
+export function monthTicks(
+  minMs: number,
+  maxMs: number,
+  timeZone: string,
+  max = 6,
+): number[] {
+  const ticks: number[] = [];
+  const last = monthIndexOf(new Date(maxMs), timeZone);
+  for (let index = monthIndexOf(new Date(minMs), timeZone); index <= last; index += 1) {
+    const tick = monthStartMs(index, timeZone);
+    if (tick >= minMs && tick <= maxMs) ticks.push(tick);
+  }
+  const step = Math.max(1, Math.ceil(ticks.length / max));
+  return ticks.filter((_, index) => index % step === 0);
 }
 
-function nextMonthMs(ms: number): number {
-  const date = new Date(ms);
-  return new Date(date.getFullYear(), date.getMonth() + 1, 1).getTime();
-}
-
-/** Sessions must be chronological. Week and month bucketing fill gaps. */
+/** One bucket per session, or per week/month with empty gaps filled. */
 export function bucketSessions(
   sessions: MeasuredSession[],
   period: BucketPeriod,
+  timeZone: string,
 ): VolumeBucket[] {
   if (sessions.length === 0) return [];
+  const dayLabel = (ms: number) => formatDayMonth(new Date(ms), timeZone);
 
   if (period === "session") {
     return sessions.map((session) => ({
       startMs: session.date.getTime(),
-      label: shortDay(session.date.getTime()),
+      label: dayLabel(session.date.getTime()),
       volumeKg: session.metrics.volumeKg,
       sets: session.metrics.workingSets,
       reps: session.metrics.totalReps,
@@ -99,29 +119,23 @@ export function bucketSessions(
     }));
   }
 
-  const keyOf =
-    period === "week"
-      ? (date: Date) => mondayMs(date)
-      : (date: Date) => monthStartMs(date);
-  const advance =
-    period === "week"
-      ? (ms: number) => ms + WEEK_MS
-      : (ms: number) => nextMonthMs(ms);
-  const labelOf = period === "week" ? shortDay : monthLabel;
+  // Integer keys: a Monday's day number, or a month index.
+  const week = period === "week";
+  const keyOf = (date: Date) => (week ? mondayDayOf(date, timeZone) : monthIndexOf(date, timeZone));
+  const step = week ? 7 : 1;
+  const empty = (key: number): VolumeBucket => ({
+    startMs: week ? startOfDay(key, timeZone).getTime() : monthStartMs(key, timeZone),
+    label: week ? dayMonthLabel(key) : monthShortYearLabel(yearOf(key), monthOf(key)),
+    volumeKg: 0,
+    sets: 0,
+    reps: 0,
+    sessions: 0,
+  });
 
   const byKey = new Map<number, VolumeBucket>();
   for (const session of sessions) {
     const key = keyOf(session.date);
-    const bucket =
-      byKey.get(key) ??
-      ({
-        startMs: key,
-        label: labelOf(key),
-        volumeKg: 0,
-        sets: 0,
-        reps: 0,
-        sessions: 0,
-      } satisfies VolumeBucket);
+    const bucket = byKey.get(key) ?? empty(key);
     bucket.volumeKg = Math.round((bucket.volumeKg + session.metrics.volumeKg) * 100) / 100;
     bucket.sets += session.metrics.workingSets;
     bucket.reps += session.metrics.totalReps;
@@ -129,20 +143,12 @@ export function bucketSessions(
     byKey.set(key, bucket);
   }
 
-  const first = keyOf(sessions[0].date);
-  const last = keyOf(sessions[sessions.length - 1].date);
+  const keys = [...byKey.keys()];
+  const first = Math.min(...keys);
+  const last = Math.max(...keys);
   const buckets: VolumeBucket[] = [];
-  for (let cursor = first; cursor <= last; cursor = advance(cursor)) {
-    buckets.push(
-      byKey.get(cursor) ?? {
-        startMs: cursor,
-        label: labelOf(cursor),
-        volumeKg: 0,
-        sets: 0,
-        reps: 0,
-        sessions: 0,
-      },
-    );
+  for (let key = first; key <= last; key += step) {
+    buckets.push(byKey.get(key) ?? empty(key));
   }
   return buckets;
 }

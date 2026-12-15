@@ -52,23 +52,31 @@ function toIso(year: number, month: number, day: number): string | null {
   return date.toISOString().slice(0, 10);
 }
 
+/**
+ * `today` is the user's calendar day ("2026-12-15", computed by the caller
+ * in the user's zone — the server runs in UTC). A yearless date takes the
+ * previous header's year, else this year, and steps back a year when that
+ * would put it after today.
+ */
+export type DateContext = { today: string; lastYear: number | null };
+
 function resolveYear(
   year: number | null,
   month: number,
   day: number,
-  context: { now: Date; lastYear: number | null },
+  context: DateContext,
 ): number {
   if (year !== null) return year < 100 ? 2000 + year : year;
-  const candidate = context.lastYear ?? context.now.getFullYear();
+  const candidate = context.lastYear ?? Number(context.today.slice(0, 4));
   const iso = toIso(candidate, month, day);
-  if (iso && iso > context.now.toISOString().slice(0, 10)) return candidate - 1;
+  if (iso && iso > context.today) return candidate - 1;
   return candidate;
 }
 
 /** Returns an ISO date if the whole line reads as a date, else null. */
 export function parseDateLine(
   line: string,
-  context: { now: Date; lastYear: number | null },
+  context: DateContext,
 ): string | null {
   const text = line.trim().replace(WEEKDAY_PREFIX, "").trim();
   if (!text) return null;
@@ -142,7 +150,7 @@ export function extractDuration(text: string): { rest: string; durationMin: numb
  */
 export function parseDateHeader(
   line: string,
-  context: { now: Date; lastYear: number | null },
+  context: DateContext,
 ): { date: string; title: string | null; durationMin: number | null } | null {
   const { rest, durationMin } = extractDuration(line.trim());
   const whole = parseDateLine(rest, context);
@@ -531,9 +539,9 @@ const WEIGHT_ONLY = /^\d+(?:[.,]\d+)?\s*kg$/i;
 
 export function parseNotesText(
   text: string,
-  options?: { now?: Date },
+  options: { today: string },
 ): ParseResult {
-  const now = options?.now ?? new Date();
+  const { today } = options;
   const workouts: ParsedWorkout[] = [];
   const unmatchedLines: ParseResult["unmatchedLines"] = [];
   let current: ParsedWorkout | null = null;
@@ -548,7 +556,7 @@ export function parseNotesText(
   for (let i = 0; i < contentLines.length; i++) {
     const { text: line, lineNumber } = contentLines[i];
 
-    const header = parseDateHeader(line, { now, lastYear });
+    const header = parseDateHeader(line, { today, lastYear });
     if (header !== null) {
       lastYear = +header.date.slice(0, 4);
       // "28.04.24 Push Kyoto" → name "Push", location "Kyoto".

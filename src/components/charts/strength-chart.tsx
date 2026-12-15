@@ -11,6 +11,8 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import { monthTicks } from "@/lib/analytics/time-buckets";
+import { formatDayMonth, formatMonthShortYear, formatWeekdayDate } from "@/lib/dates";
 import { formatWeight } from "@/lib/utils";
 import { ChartTooltipCard } from "./chart-tooltip";
 
@@ -30,31 +32,14 @@ const AXIS_TICK = {
   fontSize: 11,
 } as const;
 
-function formatTick(ms: number, longRange: boolean): string {
-  const date = new Date(ms);
-  if (longRange) {
-    return `${date.toLocaleDateString("en-GB", { month: "short" })} ’${String(date.getFullYear()).slice(2)}`;
-  }
-  return date.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
+// Labels and ticks in the user's zone (passed from the server page), so the
+// chart's days match the history rows below it.
+function formatTick(ms: number, longRange: boolean, timeZone: string): string {
+  return longRange
+    ? formatMonthShortYear(new Date(ms), timeZone)
+    : formatDayMonth(new Date(ms), timeZone);
 }
 
-/** Month-start ticks for long ranges — even day-based ticks repeat labels. */
-function monthTicks(points: StrengthPoint[]): number[] {
-  if (points.length === 0) return [];
-  const min = points[0].t;
-  const max = points[points.length - 1].t;
-  const cursor = new Date(min);
-  cursor.setDate(1);
-  cursor.setHours(0, 0, 0, 0);
-  if (cursor.getTime() < min) cursor.setMonth(cursor.getMonth() + 1);
-  const ticks: number[] = [];
-  while (cursor.getTime() <= max) {
-    ticks.push(cursor.getTime());
-    cursor.setMonth(cursor.getMonth() + 1);
-  }
-  const step = Math.max(1, Math.ceil(ticks.length / 6));
-  return ticks.filter((_, index) => index % step === 0);
-}
 
 type TooltipProps = {
   active?: boolean;
@@ -62,7 +47,7 @@ type TooltipProps = {
   payload?: readonly { dataKey?: string | number; value?: unknown }[];
 };
 
-function StrengthTooltip({ active, label, payload }: TooltipProps) {
+function StrengthTooltip({ active, label, payload, timeZone }: TooltipProps & { timeZone: string }) {
   if (!active || !payload || payload.length === 0 || typeof label !== "number") {
     return null;
   }
@@ -79,12 +64,7 @@ function StrengthTooltip({ active, label, payload }: TooltipProps) {
     });
   return (
     <ChartTooltipCard
-      title={new Date(label).toLocaleDateString("en-GB", {
-        weekday: "short",
-        day: "numeric",
-        month: "short",
-        year: "numeric",
-      })}
+      title={formatWeekdayDate(new Date(label), timeZone)}
       rows={rows}
     />
   );
@@ -93,9 +73,11 @@ function StrengthTooltip({ active, label, payload }: TooltipProps) {
 export function StrengthChart({
   points,
   longRange,
+  timeZone,
 }: {
   points: StrengthPoint[];
   longRange: boolean;
+  timeZone: string;
 }) {
   const showDots = points.length <= 14;
   return (
@@ -135,12 +117,17 @@ export function StrengthChart({
               type="number"
               scale="time"
               domain={["dataMin", "dataMax"]}
-              tickFormatter={(value: number) => formatTick(value, longRange)}
+              tickFormatter={(value: number) => formatTick(value, longRange, timeZone)}
               tick={AXIS_TICK}
               tickLine={false}
               axisLine={false}
               {...(longRange
-                ? { ticks: monthTicks(points) }
+                ? {
+                    ticks:
+                      points.length === 0
+                        ? []
+                        : monthTicks(points[0].t, points[points.length - 1].t, timeZone),
+                  }
                 : { tickCount: 5, minTickGap: 40 })}
             />
             <YAxis
@@ -152,7 +139,7 @@ export function StrengthChart({
               tickFormatter={(value: number) => value.toLocaleString("en-GB")}
             />
             <Tooltip
-              content={<StrengthTooltip />}
+              content={<StrengthTooltip timeZone={timeZone} />}
               cursor={{ stroke: "var(--color-border-strong)", strokeWidth: 1 }}
             />
             <Line

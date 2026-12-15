@@ -62,7 +62,8 @@ const PR_ORDER: PersonalRecordType[] = ["MAX_WEIGHT", "MAX_E1RM", "MAX_REPS", "M
 // hero, then trends, records, charts, every session, lifetime totals, notes.
 export default async function ExercisePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const [analytics, timeZone] = await Promise.all([getExerciseAnalytics(id), getUserTimeZone()]);
+  const timeZone = await getUserTimeZone();
+  const analytics = await getExerciseAnalytics(id, timeZone);
   if (!analytics) notFound();
   const { exercise, sessions, stats, currentPRs, insights, recommendation } = analytics;
   const now = new Date();
@@ -177,7 +178,7 @@ export default async function ExercisePage({ params }: { params: Promise<{ id: s
             </ListSection>
           )}
 
-          <AnalyticsPanel sessions={sessions} />
+          <AnalyticsPanel sessions={sessions} timeZone={timeZone} nowMs={now.getTime()} />
 
           <ListSection title="History" action={plural(sessions.length, "session")}>
             <SessionHistory rows={history} />

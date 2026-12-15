@@ -1,34 +1,26 @@
 // Week math (Monday-based) and shared date formatting. Single source of
 // truth — previously duplicated across the dashboard, history, and streak.
 
-import { startOfZonedDay, zonedParts } from "./timezone";
-
-export const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+import { calendarDaysBetween, calendarOf, startOfDay, zonedDay, zonedParts } from "./timezone";
 
 /**
- * Midnight on the Monday of the given date's week — in `timeZone` when
- * given (server code: pass the user's zone, the server itself runs in UTC),
- * otherwise in the runtime's local zone.
+ * The Monday of the date's week in the user's zone, as a day number (see
+ * lib/timezone.ts). The zone is required: the server runs in UTC and the
+ * browser may be elsewhere, so the runtime's own zone is never the right
+ * answer. Step weeks on these numbers (± 7), never on instants: a week with
+ * a DST change is 167 or 169 hours long.
  */
-export function mondayOf(date: Date, timeZone?: string): Date {
-  if (timeZone) {
-    const p = zonedParts(date, timeZone);
-    const monday = new Date(Date.UTC(p.year, p.month - 1, p.day - ((p.weekday + 6) % 7)));
-    return startOfZonedDay(
-      monday.getUTCFullYear(),
-      monday.getUTCMonth() + 1,
-      monday.getUTCDate(),
-      timeZone,
-    );
-  }
-  const monday = new Date(date);
-  const day = (monday.getDay() + 6) % 7;
-  monday.setDate(monday.getDate() - day);
-  monday.setHours(0, 0, 0, 0);
-  return monday;
+export function mondayDayOf(date: Date, timeZone: string): number {
+  const day = zonedDay(date, timeZone);
+  return day - ((calendarOf(day).weekday + 6) % 7);
 }
 
-export function mondayMs(date: Date, timeZone?: string): number {
+/** The instant the date's week starts (Monday 00:00) in the user's zone. */
+export function mondayOf(date: Date, timeZone: string): Date {
+  return startOfDay(mondayDayOf(date, timeZone), timeZone);
+}
+
+export function mondayMs(date: Date, timeZone: string): number {
   return mondayOf(date, timeZone).getTime();
 }
 
@@ -46,14 +38,36 @@ export const MONTHS_LONG = [
   "July", "August", "September", "October", "November", "December",
 ];
 
-/**
- * "Wed 8 Jul" — assembled manually, not via toLocaleDateString: server and
- * browser ICU disagree on comma placement, which breaks hydration in client
- * components that render dates.
- */
-export function formatShortDate(iso: string): string {
-  const date = new Date(iso);
-  return `${WEEKDAYS[date.getDay()]} ${date.getDate()} ${MONTHS[date.getMonth()]}`;
+// Every formatter takes the user's zone and is assembled by hand, not via
+// toLocaleDateString: the zone decides the day, and server and browser ICU
+// disagree on details ("Sep" vs "Sept", comma placement).
+
+/** "8 Dec" for a day number. */
+export function dayMonthLabel(day: number): string {
+  const c = calendarOf(day);
+  return `${c.day} ${MONTHS[c.month - 1]}`;
+}
+
+/** "Dec ’26" for a calendar month (1–12). */
+export function monthShortYearLabel(year: number, month: number): string {
+  return `${MONTHS[month - 1]} ’${String(year).slice(2)}`;
+}
+
+/** "8 Dec" in the user's zone — chart axes and tooltips. */
+export function formatDayMonth(date: Date, timeZone: string): string {
+  return dayMonthLabel(zonedDay(date, timeZone));
+}
+
+/** "Mon 8 Dec 2026" in the user's zone — chart tooltips. */
+export function formatWeekdayDate(date: Date, timeZone: string): string {
+  const p = zonedParts(date, timeZone);
+  return `${WEEKDAYS[p.weekday]} ${p.day} ${MONTHS[p.month - 1]} ${p.year}`;
+}
+
+/** "Dec ’26" in the user's zone — monthly chart buckets. */
+export function formatMonthShortYear(date: Date, timeZone: string): string {
+  const p = zonedParts(date, timeZone);
+  return monthShortYearLabel(p.year, p.month);
 }
 
 /**
@@ -63,9 +77,7 @@ export function formatShortDate(iso: string): string {
 export function formatDayLabel(iso: string, now: Date, timeZone: string): string {
   const day = zonedParts(new Date(iso), timeZone);
   const today = zonedParts(now, timeZone);
-  const dayNumber = (p: { year: number; month: number; day: number }) =>
-    Math.round(Date.UTC(p.year, p.month - 1, p.day) / 86_400_000);
-  const ago = dayNumber(today) - dayNumber(day);
+  const ago = calendarDaysBetween(new Date(iso), now, timeZone);
   if (ago === 0) return "Today";
   if (ago === 1) return "Yesterday";
   const label = `${WEEKDAYS[day.weekday]} ${day.day} ${MONTHS[day.month - 1]}`;

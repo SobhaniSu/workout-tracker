@@ -4,6 +4,8 @@
 // "Progress" label) scopes both charts.
 // Range switching is instant: the full session series ships once and the
 // same tested lib functions (filterByRange, bucketSessions) run client-side.
+// The zone and "now" come from the server, so weeks and months match the
+// rest of the page and the server render agrees with the browser.
 import { useMemo, useState } from "react";
 import {
   StrengthChart,
@@ -41,15 +43,22 @@ function toMeasured(sessions: SessionPointDTO[]): MeasuredSession[] {
   }));
 }
 
-export function AnalyticsPanel({ sessions }: { sessions: SessionPointDTO[] }) {
+export function AnalyticsPanel({
+  sessions,
+  timeZone,
+  nowMs,
+}: {
+  sessions: SessionPointDTO[];
+  timeZone: string;
+  nowMs: number;
+}) {
   const measured = useMemo(() => toMeasured(sessions), [sessions]);
-  const [range, setRange] = useState<TimeRange>(() => {
-    const now = new Date();
-    return filterByRange(measured, "3m", now).length >= 2 ? "3m" : "all";
-  });
+  const now = useMemo(() => new Date(nowMs), [nowMs]);
+  const [range, setRange] = useState<TimeRange>(() =>
+    filterByRange(measured, "3m", now).length >= 2 ? "3m" : "all",
+  );
   const [metric, setMetric] = useState<VolumeMetric>("volumeKg");
 
-  const now = useMemo(() => new Date(), []);
   const filtered = useMemo(
     () => filterByRange(measured, range, now),
     [measured, range, now],
@@ -64,8 +73,8 @@ export function AnalyticsPanel({ sessions }: { sessions: SessionPointDTO[] }) {
     [filtered],
   );
   const buckets = useMemo(
-    () => bucketSessions(filtered, bucketPeriodFor(range)),
-    [filtered, range],
+    () => bucketSessions(filtered, bucketPeriodFor(range), timeZone),
+    [filtered, range, timeZone],
   );
 
   const longRange = range === "1y" || range === "all";
@@ -89,7 +98,7 @@ export function AnalyticsPanel({ sessions }: { sessions: SessionPointDTO[] }) {
             {sparse ? (
               <SparseNotice />
             ) : (
-              <StrengthChart points={strengthPoints} longRange={longRange} />
+              <StrengthChart points={strengthPoints} longRange={longRange} timeZone={timeZone} />
             )}
           </ListGroup>
         )}

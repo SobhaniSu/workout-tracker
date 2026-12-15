@@ -6,7 +6,7 @@
 import { describe, expect, it } from "vitest";
 import { parseNotesText } from "./notes-parser";
 
-const NOW = new Date(2026, 6, 9);
+const TODAY = "2026-07-09";
 
 type Regression = {
   name: string;
@@ -305,7 +305,7 @@ Klimmzüge 3*1210`,
 describe("parser regressions", () => {
   for (const regression of REGRESSIONS) {
     it(regression.name, () => {
-      regression.verify(parseNotesText(regression.text, { now: NOW }));
+      regression.verify(parseNotesText(regression.text, { today: TODAY }));
     });
   }
 });

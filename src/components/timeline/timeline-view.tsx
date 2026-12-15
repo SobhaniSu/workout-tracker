@@ -9,7 +9,7 @@ import { useState } from "react";
 import { ListGroup, ListRow, ListSection } from "@/components/ui/list";
 import { plural } from "@/lib/utils";
 import { loadEarlierTimelineAction } from "@/server/actions/timeline";
-import type { TimelineEventDTO, TimelinePageDTO } from "@/types/analytics";
+import type { TimelineEventDTO, TimelineMonthDTO, TimelinePageDTO } from "@/types/analytics";
 
 function WorkoutRow({ event }: { event: TimelineEventDTO }) {
   const details = [
@@ -60,6 +60,29 @@ function EventRow({ event }: { event: TimelineEventDTO }) {
   }
 }
 
+/** Appends a page; a month already shown (same key) absorbs its events. */
+function appendMonths(
+  current: TimelineMonthDTO[],
+  next: TimelineMonthDTO[],
+): TimelineMonthDTO[] {
+  const merged = [...current];
+  for (const month of next) {
+    const index = merged.findIndex((m) => m.key === month.key);
+    if (index === -1) {
+      merged.push(month);
+      continue;
+    }
+    const seen = new Set(merged[index].events.map((e) => e.id));
+    const fresh = month.events.filter((e) => !seen.has(e.id));
+    merged[index] = {
+      ...merged[index],
+      workouts: merged[index].workouts + fresh.length,
+      events: [...merged[index].events, ...fresh],
+    };
+  }
+  return merged;
+}
+
 export function TimelineView({ initial }: { initial: TimelinePageDTO }) {
   const [months, setMonths] = useState(initial.months);
   const [cursor, setCursor] = useState(initial.nextCursor);
@@ -70,13 +93,13 @@ export function TimelineView({ initial }: { initial: TimelinePageDTO }) {
     if (!cursor) return;
     setLoading(true);
     setError(null);
-    const result = await loadEarlierTimelineAction(cursor);
+    const result = await loadEarlierTimelineAction({ cursor, timeZone: initial.timeZone });
     setLoading(false);
     if (!result.ok) {
       setError(result.error);
       return;
     }
-    setMonths((current) => [...current, ...result.data.months]);
+    setMonths((current) => appendMonths(current, result.data.months));
     setCursor(result.data.nextCursor);
   }
 
@@ -84,7 +107,7 @@ export function TimelineView({ initial }: { initial: TimelinePageDTO }) {
     <div>
       {months.map((month) => (
         <ListSection
-          key={month.label}
+          key={month.key}
           title={month.label}
           action={plural(month.workouts, "workout")}
         >

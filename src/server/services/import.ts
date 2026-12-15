@@ -8,7 +8,9 @@ import {
   detectDuplicates,
   validateParsedWorkout,
 } from "@/lib/import/validation";
+import { formatDayLabel } from "@/lib/dates";
 import { prisma } from "@/lib/prisma";
+import { workoutDayKey, zonedDayKey } from "@/lib/timezone";
 import type {
   ImportCommitResultDTO,
   ImportPreviewDTO,
@@ -17,21 +19,24 @@ import type {
 import { recomputePRsForExercises } from "./prs";
 import { getOwnerUser } from "./user";
 
-function isoDate(date: Date): string {
-  return date.toISOString().slice(0, 10);
-}
+// Dates in notes are the user's calendar days, so everything they're
+// compared with is a calendar day too: "today" in the user's zone (the
+// server runs in UTC; a 07:30 session in Shanghai is the previous day in
+// UTC), live workouts in the user's zone, imported ones by their stored day
+// (workoutDayKey).
 
-async function getExistingDates(userId: string): Promise<Set<string>> {
+async function getExistingDates(userId: string, timeZone: string): Promise<Set<string>> {
   const workouts = await prisma.workout.findMany({
     where: { userId, completedAt: { not: null }, deletedAt: null },
-    select: { date: true },
+    select: { date: true, importBatchId: true },
   });
-  return new Set(workouts.map((w) => isoDate(w.date)));
+  return new Set(workouts.map((w) => workoutDayKey(w, timeZone)));
 }
 
-export async function prepareImport(text: string): Promise<ImportPreviewDTO> {
+export async function prepareImport(text: string, timeZone: string): Promise<ImportPreviewDTO> {
   const user = await getOwnerUser();
-  const parsed = parseNotesText(text);
+  const today = zonedDayKey(new Date(), timeZone);
+  const parsed = parseNotesText(text, { today });
 
   const exercises = await prisma.exercise.findMany({
     where: { deletedAt: null },
@@ -45,19 +50,20 @@ export async function prepareImport(text: string): Promise<ImportPreviewDTO> {
   }));
   const match = buildMatcher(catalog);
 
-  const existingDates = await getExistingDates(user.id);
-  const { duplicateIndexes, intraDuplicateIndexes } = detectDuplicates(
+  const existingDates = await getExistingDates(user.id, timeZone);
+  const { duplicateIndexes, intraDuplicateIndexes, copyIndexes } = detectDuplicates(
     parsed.workouts,
     [...existingDates].map((date) => ({ date, name: "" })),
   );
-  const today = isoDate(new Date());
 
   const workouts: ImportWorkoutDTO[] = parsed.workouts.map((workout, index) => {
     const issues = [
       ...workout.issues,
       ...validateParsedWorkout(workout, today),
     ];
-    if (intraDuplicateIndexes.has(index)) {
+    if (copyIndexes.has(index)) {
+      issues.push("Same as an earlier workout in this import");
+    } else if (intraDuplicateIndexes.has(index)) {
       issues.push("Another workout in this import shares this date");
     }
     const exerciseDTOs = workout.exercises.map((exercise, exerciseIndex) => {
@@ -77,11 +83,14 @@ export async function prepareImport(text: string): Promise<ImportPreviewDTO> {
     const lowConfidence = exerciseDTOs.some((e) =>
       e.sets.some((set) => set.lowConfidence),
     );
-    const status: ImportWorkoutDTO["status"] = duplicateIndexes.has(index)
-      ? "duplicate"
-      : workout.date === null || issues.length > 0 || unresolved || lowConfidence
-        ? "needs-review"
-        : "ready";
+    // Copies are duplicates (unticked; tick one to import it anyway). A
+    // different session on the same day stays importable, flagged for review.
+    const status: ImportWorkoutDTO["status"] =
+      duplicateIndexes.has(index) || copyIndexes.has(index)
+        ? "duplicate"
+        : workout.date === null || issues.length > 0 || unresolved || lowConfidence
+          ? "needs-review"
+          : "ready";
     return {
       key: String(index),
       date: workout.date,
@@ -132,12 +141,16 @@ export type CommitWorkout = {
 
 export async function commitImport(
   workouts: CommitWorkout[],
+  timeZone: string,
   learnAliases: { alias: string; exerciseId: string }[] = [],
 ): Promise<ImportCommitResultDTO> {
   const user = await getOwnerUser();
   // One batch id per run: transparent in exports, reversible via undo.
   const batchId = `import-${new Date().toISOString().replace(/[:.]/g, "-")}`;
-  const existingDates = await getExistingDates(user.id);
+  // Dates that had a workout before this run. Two sessions on one day inside
+  // the import are allowed (the preview flags them for review), so dates
+  // created by this run are not added here.
+  const existingDates = await getExistingDates(user.id, timeZone);
   const affectedExerciseIds = new Set<string>();
   const createdByName = new Map<string, string>();
   let created = 0;
@@ -198,7 +211,9 @@ export async function commitImport(
       continue;
     }
 
-    const date = new Date(`${workout.date}T12:00:00`);
+    // Noon UTC of the calendar day ("Z": never the runtime's zone) — the
+    // same day anywhere from UTC−11 to UTC+11.
+    const date = new Date(`${workout.date}T12:00:00Z`);
     await prisma.workout.create({
       data: {
         userId: user.id,
@@ -226,7 +241,6 @@ export async function commitImport(
         },
       },
     });
-    existingDates.add(workout.date);
     created += 1;
   }
 
@@ -272,9 +286,12 @@ export type ImportBatchDTO = {
   firstDate: string;
   lastDate: string;
   importedAt: string;
+  /** "Today", "Sat 12 Dec" — when the import ran, in the user's zone. */
+  importedLabel: string;
 };
 
-export async function getImportBatches(): Promise<ImportBatchDTO[]> {
+export async function getImportBatches(timeZone: string): Promise<ImportBatchDTO[]> {
+  const now = new Date();
   const user = await getOwnerUser();
   const rows = await prisma.workout.findMany({
     where: { userId: user.id, importBatchId: { not: null }, deletedAt: null },
@@ -285,7 +302,7 @@ export async function getImportBatches(): Promise<ImportBatchDTO[]> {
   for (const row of rows) {
     const id = row.importBatchId!;
     const existing = byBatch.get(id);
-    const date = isoDate(row.date);
+    const date = workoutDayKey(row, timeZone);
     if (!existing) {
       byBatch.set(id, {
         batchId: id,
@@ -293,6 +310,7 @@ export async function getImportBatches(): Promise<ImportBatchDTO[]> {
         firstDate: date,
         lastDate: date,
         importedAt: row.createdAt.toISOString(),
+        importedLabel: formatDayLabel(row.createdAt.toISOString(), now, timeZone),
       });
     } else {
       existing.workouts += 1;

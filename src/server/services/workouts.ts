@@ -1,5 +1,6 @@
 // Workout session lifecycle and logging mutations. Every function persists
 // immediately — the active workout is always fully recoverable from the DB.
+import { formatDayLabel } from "@/lib/dates";
 import { setVolumeKg } from "@/lib/formulas";
 import { DEFAULT_REPS } from "@/lib/prefill-core";
 import { pickNextUp, ROTATION_WINDOW_DAYS } from "@/lib/next-up";
@@ -179,18 +180,22 @@ function toStartSourceDTO(
       };
     };
   }>,
+  now: Date,
+  timeZone: string,
 ): StartSourceDTO {
   return {
     id: workout.id,
     name: workout.name,
     date: workout.date.toISOString(),
+    dateLabel: formatDayLabel(workout.date.toISOString(), now, timeZone),
     exerciseNames: workout.exercises.map((entry) => entry.exercise.name),
     setCount: workout.exercises.reduce((sum, entry) => sum + entry.sets.length, 0),
   };
 }
 
 /** Everything the start-workout sheet needs, in one query batch. */
-export async function getStartSources() {
+export async function getStartSources(timeZone: string) {
+  const now = new Date();
   const user = await getOwnerUser();
   const [active, recentWorkouts, templates] = await Promise.all([
     findActive(user.id),
@@ -217,8 +222,8 @@ export async function getStartSources() {
 
   return {
     active: active ? { id: active.id, name: active.name } : null,
-    lastWorkout: recentWorkouts[0] ? toStartSourceDTO(recentWorkouts[0]) : null,
-    recents: recentWorkouts.slice(1).map(toStartSourceDTO),
+    lastWorkout: recentWorkouts[0] ? toStartSourceDTO(recentWorkouts[0], now, timeZone) : null,
+    recents: recentWorkouts.slice(1).map((workout) => toStartSourceDTO(workout, now, timeZone)),
     templates: templates.map((template) => ({
       id: template.id,
       name: template.name,

@@ -83,6 +83,8 @@ export type StartSourceDTO = {
   id: string;
   name: string;
   date: string;
+  /** "Today", "Yesterday", "Sat 12 Dec" — formatted on the server in the user's zone. */
+  dateLabel: string;
   exerciseNames: string[];
   setCount: number;
 };
