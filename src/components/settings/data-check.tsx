@@ -34,7 +34,7 @@ export function DataCheck() {
   const failures = report?.issues.filter((issue) => issue.level === "fail").length ?? 0;
   const warnings = (report?.issues.length ?? 0) - failures;
   const tone: ListIconTone =
-    failures > 0 ? "danger" : warnings > 0 ? "warning" : report ? "positive" : "accent";
+    failures > 0 ? "danger" : warnings > 0 ? "warning" : report ? "positive" : "neutral";
 
   let subtitle: React.ReactNode = "Verify records against history";
   if (pending) subtitle = "Checking… this takes a moment";

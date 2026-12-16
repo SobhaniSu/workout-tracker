@@ -437,7 +437,7 @@ export function ActiveWorkout({
                     handleRename((event.target as HTMLInputElement).value);
                   }
                 }}
-                className="w-40 rounded-md border border-accent bg-bg px-2 py-0.5 text-base font-semibold tracking-tight outline-none"
+                className="w-40 rounded-md border border-fg-muted bg-bg px-2 py-0.5 text-base font-semibold tracking-tight outline-none"
               />
             ) : (
               <button
@@ -481,7 +481,7 @@ export function ActiveWorkout({
             className={cn(
               "flex size-8 items-center justify-center rounded-lg",
               view === "list"
-                ? "bg-accent-soft text-accent"
+                ? "bg-surface-2 text-fg"
                 : "text-fg-muted hover:bg-surface hover:text-fg",
             )}
           >
@@ -490,7 +490,15 @@ export function ActiveWorkout({
           <button
             type="button"
             onClick={() => setFinishOpen(true)}
-            className="rounded-field bg-accent px-3.5 py-1.5 text-sm font-medium text-white hover:bg-accent-hover"
+            // One bronze action per screen: in the focus view that's the
+            // thumb button, so Finish/Save stays neutral. Only the edit
+            // list, which has no thumb button, makes Save the bronze action.
+            className={cn(
+              "rounded-field px-3.5 py-1.5 text-sm font-medium",
+              mode === "edit" && view === "list"
+                ? "bg-accent text-on-accent hover:bg-accent-hover"
+                : "bg-surface-2 text-fg hover:bg-border",
+            )}
           >
             {mode === "active" ? "Finish" : "Save"}
           </button>
@@ -529,7 +537,7 @@ export function ActiveWorkout({
           <button
             type="button"
             onClick={queue.retry}
-            className="rounded-md bg-danger/15 px-3 py-1 text-sm font-medium text-danger hover:bg-danger/25"
+            className="rounded-md bg-surface-2 px-3 py-1 text-sm font-medium text-danger hover:bg-surface"
           >
             Retry
           </button>
@@ -559,7 +567,7 @@ export function ActiveWorkout({
           <button
             type="button"
             onClick={() => setPicker({ mode: "add" })}
-            className="mt-4 inline-flex items-center gap-2 rounded-field bg-accent-strong px-4 py-2.5 text-sm font-semibold text-white"
+            className="mt-4 inline-flex items-center gap-2 rounded-field bg-accent-strong px-4 py-2.5 text-sm font-semibold text-on-accent"
           >
             <Plus className="size-4" />
             Add exercise

@@ -1,12 +1,13 @@
 import { cn } from "@/lib/utils";
 import type { ChangeDTO } from "@/types/workout";
 
-// "+1 rep" / "−2.5 kg" / "Same" — gains in green, drops in a
-// quiet grey (an off day is normal, not an alarm).
+// "+1 rep" / "−2.5 kg" / "Same" — the sign carries the direction, so no
+// colour: gains read brighter, drops and "same" quiet (an off day is normal,
+// not an alarm). Bronze stays reserved for the action and the rise.
 const TONE_CLASS = {
-  up: "text-success",
+  up: "text-fg",
   down: "text-fg-muted",
-  neutral: "text-fg-subtle",
+  neutral: "text-fg-muted",
 } as const;
 
 export function ChangeLabel({ change, className }: { change: ChangeDTO; className?: string }) {

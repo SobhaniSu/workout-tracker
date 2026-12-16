@@ -3,6 +3,7 @@
 import { X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useRef } from "react";
+import { TRAVEL } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
 export function Sheet({
@@ -55,7 +56,7 @@ export function Sheet({
               At z-50 the tab bar, rendered later in the DOM, covered the
               sheet's bottom edge where the confirm buttons sit. */}
           <motion.div
-            className="fixed inset-0 z-[60] bg-black/60 backdrop-blur-sm"
+            className="fixed inset-0 z-[60] bg-bg/70 backdrop-blur-sm"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
@@ -74,7 +75,7 @@ export function Sheet({
             initial={{ y: "100%" }}
             animate={{ y: 0 }}
             exit={{ y: "100%" }}
-            transition={{ type: "spring", bounce: 0.1, duration: 0.4 }}
+            transition={TRAVEL}
           >
             <div className="flex items-center justify-between px-5 pt-4 pb-1">
               <h2 className="text-base font-semibold tracking-tight">{title}</h2>

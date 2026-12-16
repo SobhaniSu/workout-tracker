@@ -55,7 +55,7 @@ export function ServiceWorkerRegister() {
         <button
           type="button"
           onClick={() => waiting.postMessage({ type: "SKIP_WAITING" })}
-          className="flex items-center gap-1.5 rounded-md bg-accent-soft px-2.5 py-1 text-xs font-medium text-accent hover:bg-accent/25"
+          className="flex items-center gap-1.5 rounded-md bg-surface-2 px-2.5 py-1 text-xs font-medium text-fg hover:bg-border"
         >
           <RefreshCw className="size-3" />
           Reload

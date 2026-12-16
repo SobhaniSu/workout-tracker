@@ -20,7 +20,7 @@ import { ConfirmSheet } from "@/components/ui/confirm-sheet";
 import { Menu, MenuItem } from "@/components/ui/menu";
 import { ExercisePicker } from "@/components/workout/exercise-picker";
 import { Stepper } from "@/components/workout/set-row";
-import { cn, formatWeight, setTypeLabels } from "@/lib/utils";
+import { formatWeight, setTypeLabels } from "@/lib/utils";
 import {
   addTemplateExerciseAction,
   addTemplateSetAction,
@@ -170,7 +170,7 @@ export function TemplateEditor({
                 () => renameTemplateAction({ templateId: template.id, name }),
               );
             }}
-            className="w-full max-w-xs rounded-md border border-transparent bg-transparent px-2 py-1 text-xl font-semibold tracking-tight outline-none hover:border-border focus:border-accent"
+            className="w-full max-w-xs rounded-md border border-transparent bg-transparent px-2 py-1 text-xl font-semibold tracking-tight outline-none hover:border-border focus:border-fg-muted"
           />
         </div>
         <div className="flex shrink-0 items-center gap-1.5">
@@ -178,7 +178,7 @@ export function TemplateEditor({
             type="button"
             disabled={busy || template.entries.length === 0}
             onClick={() => void start()}
-            className="inline-flex h-9 items-center gap-2 rounded-field bg-accent px-4 text-sm font-medium text-white hover:bg-accent-hover disabled:opacity-50"
+            className="inline-flex h-9 items-center gap-2 rounded-field bg-accent px-4 text-sm font-medium text-on-accent hover:bg-accent-hover disabled:opacity-50"
           >
             <Play className="size-3.5" />
             Start
@@ -238,7 +238,7 @@ export function TemplateEditor({
 
       <p className="mb-4 text-xs text-fg-subtle">
         Templates own the structure and rep scheme.{" "}
-        <span className="text-accent">Auto</span> weights are chosen by the
+        <span className="font-medium text-fg-muted">Auto</span> weights are chosen by the
         recommendation engine from your history each time you start.
       </p>
 
@@ -303,7 +303,7 @@ export function TemplateEditor({
                         () => removeTemplateEntryAction({ entryId: entry.id }),
                       )
                     }
-                    className="flex size-7 items-center justify-center rounded-md text-danger/70 hover:bg-danger-soft hover:text-danger"
+                    className="flex size-7 items-center justify-center rounded-md text-fg-muted hover:bg-danger-soft hover:text-danger"
                   >
                     <Trash2 className="size-3.5" />
                   </button>
@@ -322,14 +322,7 @@ export function TemplateEditor({
                       onClick={() =>
                         updateSet(entry.id, set.id, { type: TYPE_CYCLE[set.type] })
                       }
-                      className={cn(
-                        "text-xs font-semibold",
-                        set.type === "WARMUP"
-                          ? "text-warning"
-                          : set.type === "DROPSET"
-                            ? "text-accent"
-                            : "text-fg-muted",
-                      )}
+                      className="text-xs font-semibold text-fg-muted"
                     >
                       {labels[setIndex]}
                     </button>
@@ -353,7 +346,7 @@ export function TemplateEditor({
                         onClick={() =>
                           updateSet(entry.id, set.id, { targetWeightKg: 20 })
                         }
-                        className="justify-self-center rounded-md bg-accent-soft px-2.5 py-1 text-xs font-medium text-accent"
+                        className="justify-self-center rounded-md bg-surface-2 px-2.5 py-1 text-xs font-medium text-fg"
                       >
                         Auto
                       </button>
@@ -386,7 +379,7 @@ export function TemplateEditor({
                             () => moveTemplateSetAction({ setId: set.id, direction: -1 }),
                           )
                         }
-                        className="flex size-6 items-center justify-center rounded text-fg-subtle hover:bg-surface-2 disabled:opacity-30"
+                        className="flex size-6 items-center justify-center rounded text-fg-muted hover:bg-surface-2 disabled:opacity-30"
                       >
                         <ChevronUp className="size-3.5" />
                       </button>
@@ -403,7 +396,7 @@ export function TemplateEditor({
                             () => moveTemplateSetAction({ setId: set.id, direction: 1 }),
                           )
                         }
-                        className="flex size-6 items-center justify-center rounded text-fg-subtle hover:bg-surface-2 disabled:opacity-30"
+                        className="flex size-6 items-center justify-center rounded text-fg-muted hover:bg-surface-2 disabled:opacity-30"
                       >
                         <ChevronDown className="size-3.5" />
                       </button>
@@ -419,7 +412,7 @@ export function TemplateEditor({
                             () => removeTemplateSetAction({ setId: set.id }),
                           )
                         }
-                        className="flex size-6 items-center justify-center rounded text-danger/60 hover:bg-danger-soft hover:text-danger"
+                        className="flex size-6 items-center justify-center rounded text-fg-muted hover:bg-danger-soft hover:text-danger"
                       >
                         <Trash2 className="size-3" />
                       </button>

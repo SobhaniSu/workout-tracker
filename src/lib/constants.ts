@@ -5,7 +5,6 @@ import type {
   EquipmentType,
   ExerciseCategory,
   MuscleGroup,
-  PersonalRecordType,
   SetType,
 } from "@prisma/client";
 
@@ -53,9 +52,5 @@ export const SET_TYPE_LABELS: Record<SetType, string> = {
   DROPSET: "Drop set",
 };
 
-export const PR_TYPE_LABELS: Record<PersonalRecordType, string> = {
-  MAX_WEIGHT: "Heaviest Weight",
-  MAX_E1RM: "Estimated 1RM",
-  MAX_REPS: "Most Reps",
-  MAX_SESSION_VOLUME: "Session Volume",
-};
+// Record names live in lib/record-format.ts (RECORD_LABELS), with their
+// order and value format, so every screen says the same thing.

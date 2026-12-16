@@ -58,7 +58,7 @@ export function WorkoutOverview({
                 key={entry.id}
                 onClick={() => onOpen(entry.id)}
                 icon={done ? Check : current ? Dumbbell : CircleDashed}
-                tone={done ? "positive" : current ? "accent" : "neutral"}
+                tone={done ? "positive" : "neutral"}
                 title={entry.exercise.name}
                 subtitle={<span className="tabular-nums">{detail(entry)}</span>}
                 trailing={change && <ChangeLabel change={change} />}
@@ -68,7 +68,7 @@ export function WorkoutOverview({
         </ListGroup>
       )}
       <ListGroup>
-        <ListRow onClick={onAdd} icon={Plus} tone="accent" title="Add exercise" chevron={false} />
+        <ListRow onClick={onAdd} icon={Plus} title="Add exercise" chevron={false} />
       </ListGroup>
     </ListSection>
   );

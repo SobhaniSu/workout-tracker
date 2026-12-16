@@ -36,8 +36,8 @@ export function ConfirmSheet({
           className={cn(
             "flex flex-1 items-center justify-center gap-2 rounded-field py-2.5 text-sm font-medium disabled:opacity-60",
             destructive
-              ? "bg-danger/15 text-danger hover:bg-danger/25"
-              : "bg-accent text-white hover:bg-accent-hover",
+              ? "bg-danger-soft text-danger hover:bg-danger/15"
+              : "bg-accent text-on-accent hover:bg-accent-hover",
           )}
         >
           {busy && <Loader2 className="size-4 animate-spin" />}

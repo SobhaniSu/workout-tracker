@@ -13,11 +13,12 @@ import {
 } from "@/lib/analytics/recommendation";
 import { measureSessions } from "@/lib/analytics/session-metrics";
 import type { MeasuredSession } from "@/lib/analytics/types";
-import { MUSCLE_GROUP_LABELS, PR_TYPE_LABELS } from "@/lib/constants";
+import { MUSCLE_GROUP_LABELS } from "@/lib/constants";
 import { formatMonthYear, weekdayAndDay } from "@/lib/dates";
 import { setVolumeKg } from "@/lib/formulas";
 import { prisma } from "@/lib/prisma";
 import { buildProgressReview, progressWindow } from "@/lib/progress-review";
+import { formatRecordValue, RECORD_LABELS } from "@/lib/record-format";
 import { calendarDaysBetween, startOfDay, startOfZonedDay, zonedParts } from "@/lib/timezone";
 import { formatWeight } from "@/lib/utils";
 import type {
@@ -237,11 +238,7 @@ export async function getInsightFeed(timeZone: string): Promise<DashboardInsight
       type: "pr",
       tone: "positive",
       message: `New record: ${recentPR.exercise.name}`,
-      detail: `${PR_TYPE_LABELS[recentPR.type]} · ${
-        recentPR.type === "MAX_REPS"
-          ? `${recentPR.value} reps`
-          : `${formatWeight(recentPR.value)} kg${recentPR.reps ? ` × ${recentPR.reps}` : ""}`
-      }`,
+      detail: `${RECORD_LABELS[recentPR.type]} · ${formatRecordValue(recentPR)}`,
       href: `/exercises/${recentPR.exercise.id}`,
     });
   }

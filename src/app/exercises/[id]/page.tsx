@@ -7,11 +7,11 @@ import {
   Repeat,
   TrendingDown,
   TrendingUp,
-  Trophy,
   type LucideIcon,
 } from "lucide-react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { RecordRise } from "@/components/brand/mark";
 import { AnalyticsPanel } from "@/components/exercises/analytics-panel";
 import { ExerciseNotes } from "@/components/exercises/exercise-notes";
 import { type HistoryRow, SessionHistory } from "@/components/exercises/session-history";
@@ -22,19 +22,13 @@ import { PageHeader } from "@/components/ui/page-header";
 import type { ExerciseInsight } from "@/lib/analytics/progress";
 import type { RecommendationAction } from "@/lib/analytics/recommendation";
 import { compareTopSets, describeComparison, formatSet, formatSetsCompact, topSet } from "@/lib/compare";
-import {
-  CATEGORY_LABELS,
-  EQUIPMENT_LABELS,
-  MUSCLE_GROUP_LABELS,
-  PR_TYPE_LABELS,
-} from "@/lib/constants";
+import { CATEGORY_LABELS, EQUIPMENT_LABELS, MUSCLE_GROUP_LABELS } from "@/lib/constants";
 import { formatCompactDate, formatDayLabel } from "@/lib/dates";
-import { formatRecordValue } from "@/lib/record-format";
+import { RECORD_LABELS, RECORD_ORDER, formatRecordValue } from "@/lib/record-format";
 import { formatVolumeKg, plural } from "@/lib/utils";
 import { getExerciseAnalytics } from "@/server/services/analytics";
 import { getUserTimeZone } from "@/server/timezone";
 import type { CurrentPRDTO } from "@/types/analytics";
-import type { PersonalRecordType } from "@prisma/client";
 
 export const metadata: Metadata = { title: "Exercise" };
 export const dynamic = "force-dynamic";
@@ -55,8 +49,6 @@ const INSIGHT_ICONS: Record<ExerciseInsight["type"], LucideIcon> = {
   "volume-spike": ChartColumnIncreasing,
   "volume-drop": ChartColumnDecreasing,
 };
-
-const PR_ORDER: PersonalRecordType[] = ["MAX_WEIGHT", "MAX_E1RM", "MAX_REPS", "MAX_SESSION_VOLUME"];
 
 // One exercise (v1.3 quiet lists): the engine's target for next time as the
 // hero, then trends, records, charts, every session, lifetime totals, notes.
@@ -84,7 +76,7 @@ export default async function ExercisePage({ params }: { params: Promise<{ id: s
       ? `${plural(sessions.length, "session")} since ${formatCompactDate(new Date(sessions[0].date), now, timeZone)}`
       : undefined;
 
-  const orderedPRs = PR_ORDER.map((type) => currentPRs.find((pr) => pr.type === type)).filter(
+  const orderedPRs = RECORD_ORDER.map((type) => currentPRs.find((pr) => pr.type === type)).filter(
     (pr): pr is CurrentPRDTO => Boolean(pr),
   );
 
@@ -125,19 +117,19 @@ export default async function ExercisePage({ params }: { params: Promise<{ id: s
       ) : (
         <>
           {recommendation && ActionIcon && (
-            <div className="mb-7 flex items-center gap-4 rounded-card bg-accent-strong px-5 py-4 text-white">
+            <div className="mb-7 flex items-center gap-4 rounded-card bg-surface px-5 py-4">
               <div className="min-w-0 flex-1">
-                <p className="text-[0.8125rem] text-on-accent-muted">
+                <p className="text-[0.8125rem] text-fg-muted">
                   Next time · {ACTION_META[recommendation.action].label}
                 </p>
-                <p className="text-xl leading-tight font-semibold tracking-tight tabular-nums">
+                <p className="text-xl leading-tight font-semibold tracking-tight text-accent tabular-nums">
                   {recommendation.targetWeightKg !== null
                     ? formatSet({ weightKg: recommendation.targetWeightKg, reps: recommendation.targetReps })
                     : plural(recommendation.targetReps, "rep")}
                 </p>
-                <p className="mt-0.5 text-[0.8125rem] text-on-accent-muted">{recommendation.reason}</p>
+                <p className="mt-0.5 text-[0.8125rem] text-fg-muted">{recommendation.reason}</p>
               </div>
-              <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-white text-accent-strong">
+              <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-surface-2 text-fg-muted">
                 <ActionIcon className="size-5" aria-hidden />
               </span>
             </div>
@@ -150,7 +142,8 @@ export default async function ExercisePage({ params }: { params: Promise<{ id: s
                   <ListRow
                     key={insight.type}
                     icon={INSIGHT_ICONS[insight.type]}
-                    tone={insight.tone}
+                    // Direction is in the words; only a warning earns colour.
+                    tone={insight.tone === "warning" ? "warning" : "neutral"}
                     title={insight.message}
                     subtitle={insight.detail}
                   />
@@ -160,14 +153,15 @@ export default async function ExercisePage({ params }: { params: Promise<{ id: s
           )}
 
           {orderedPRs.length > 0 && (
+            // Standing bests (baselines included) are reference, not a
+            // moment: neutral tiles, porphyry stays with new bests.
             <ListSection title="Records">
               <ListGroup>
                 {orderedPRs.map((pr) => (
                   <ListRow
                     key={pr.type}
-                    icon={Trophy}
-                    tone="warning"
-                    title={PR_TYPE_LABELS[pr.type]}
+                    icon={RecordRise}
+                    title={RECORD_LABELS[pr.type]}
                     subtitle={formatDayLabel(pr.date, now, timeZone)}
                     trailing={
                       <span className="text-[0.9375rem] font-medium tabular-nums">{formatRecordValue(pr)}</span>

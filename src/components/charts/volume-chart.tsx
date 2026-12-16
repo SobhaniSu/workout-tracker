@@ -2,10 +2,13 @@
 
 // Single-series bars: ≤24px thick, rounded data-end, square baseline,
 // per-mark hover with a lift. No legend — the metric switcher names it.
+// Bars are neutral; only the most recent bar with data is bronze (the
+// period may run on past today, so it isn't simply the last bucket).
 import {
   Bar,
   BarChart,
   CartesianGrid,
+  Cell,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -42,6 +45,9 @@ const AXIS_TICK = {
   fontSize: 11,
 } as const;
 
+const BAR = "var(--color-fg-muted)";
+const LATEST_BAR = "var(--color-chart-1)";
+
 type TooltipProps = {
   active?: boolean;
   payload?: readonly { value?: unknown; payload?: VolumeBucket }[];
@@ -63,7 +69,7 @@ function VolumeTooltip({
           key: metric,
           label: METRIC_UNITS[metric][value === 1 ? 0 : 1],
           value: value.toLocaleString("en-GB"),
-          color: "var(--color-accent)",
+          color: "var(--color-fg-muted)",
         },
       ]}
     />
@@ -79,6 +85,8 @@ export function VolumeChart({
   metric: VolumeMetric;
   ariaLabel?: string;
 }) {
+  const latest = buckets.findLastIndex((bucket) => bucket[metric] > 0);
+
   return (
     <div className="h-56 w-full" role="img" aria-label={ariaLabel}>
       <ResponsiveContainer width="100%" height="100%">
@@ -116,12 +124,19 @@ export function VolumeChart({
           />
           <Bar
             dataKey={metric}
-            fill="var(--color-accent)"
+            fill={BAR}
             radius={[4, 4, 0, 0]}
             maxBarSize={24}
-            activeBar={{ fill: "var(--color-accent-hover)" }}
+            activeBar={{ fill: "var(--color-fg)" }}
             isAnimationActive={false}
-          />
+          >
+            {buckets.map((bucket, index) => (
+              <Cell
+                key={`${bucket.label}-${index}`}
+                fill={index === latest ? LATEST_BAR : BAR}
+              />
+            ))}
+          </Bar>
         </BarChart>
       </ResponsiveContainer>
     </div>

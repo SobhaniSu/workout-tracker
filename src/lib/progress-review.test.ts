@@ -193,13 +193,29 @@ describe("buildProgressReview", () => {
     expect(review.recordRows[1]).toMatchObject({
       name: "Leg Curl",
       value: "102.75 kg × 10",
-      kind: "Top weight",
+      kind: "Heaviest",
     });
     expect(review.recordRows[0]).toMatchObject({
       name: "Back Extension",
       value: "2,340 kg",
-      kind: "Top volume",
+      kind: "Session volume",
     });
+  });
+
+  it("leads a row with Est. 1RM over Most reps (weight > e1RM > reps > volume)", () => {
+    const base = { date: new Date("2026-12-10T12:00:00Z"), workoutId: "w2", exerciseId: "row", name: "Row" };
+    const review = buildProgressReview(
+      window,
+      [],
+      [
+        { ...base, type: "MAX_SESSION_VOLUME", value: 2400, reps: null },
+        { ...base, type: "MAX_REPS", value: 14, reps: 14 },
+        { ...base, type: "MAX_E1RM", value: 82.6667, reps: 14 },
+      ],
+      SHANGHAI,
+    );
+    expect(review.recordRows).toHaveLength(1);
+    expect(review.recordRows[0]).toMatchObject({ value: "82.7 kg", kind: "Est. 1RM" });
   });
 
   it("ranks exercises whose best set improved, like for like", () => {

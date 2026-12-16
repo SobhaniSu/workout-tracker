@@ -1,7 +1,8 @@
 # Architecture
 
-Personal workout tracking app. Single user today, structured so cloud sync /
-multi-user later is additive, not a rewrite.
+NITOR, a personal strength log (called Workout Tracker until 2.0; the repo,
+npm package and export archive id keep that name). Single user today,
+structured so cloud sync / multi-user later is additive, not a rewrite.
 
 ## Stack
 
@@ -158,8 +159,10 @@ Key decisions:
   same lib functions in the browser — instant, no round-trips, one code path.
 - **Two curated charts**, not seven: Strength (top set + e1RM, one kg axis)
   and an adaptive Volume chart (sessions → weeks → months by range, with a
-  volume/sets/reps metric switch). Chart series colors are CVD-validated
-  against the dark surface (`--color-chart-2`).
+  volume/sets/reps metric switch). The strength pair (`--color-chart-1`
+  chart bronze, `--color-chart-2` teal) passes the dataviz validator on
+  basalt and tufa (CVD ΔE 10.2, normal 19.2); the estimated 1RM is also
+  dashed. Volume bars are neutral with only the latest bar in bronze.
 - **Insights are windowed comparisons** (best of last 28 days vs the 28
   before) — one explainable mechanism for improving/declining/plateau, plus
   inactivity and volume-swing rules. Thresholds are exported constants.
@@ -316,8 +319,11 @@ stages are parser-agnostic — a future CSV importer only adds a new parser.
   case; tapping a number opens direct entry.
 - **Nothing blocks, nothing is lost.** Every change persists
   immediately; reload/resume always works.
-- **Calm motion.** Springs with low bounce, sub-400 ms, honoring
-  `prefers-reduced-motion` via `MotionConfig` in `components/providers.tsx`.
+- **Calm motion: nothing bounces.** One ease-out curve (`lib/motion.ts`,
+  `--ease-nitor`), 160–200 ms for UI, ~400 ms only for ceremony; no springs.
+  `MotionConfig` in `components/providers.tsx` makes that tween the default
+  and honours `prefers-reduced-motion`. Feedback that already happened
+  (a logged set's check) doesn't replay when a row remounts.
 - **Destructive actions confirm in-app** (`ConfirmSheet`), never via
   `window.confirm`.
 
@@ -419,8 +425,10 @@ Settings / Apple Health) over a bold, single-focus layout. Rules:
   `ListGroup` (one rounded surface) of `ListRow`s separated by hairlines
   inset to the text start. Cards stay for things that are genuinely one
   object (a chart, a form).
-- **One hero per screen**, on `bg-accent-strong` (white 5.4:1,
-  `text-on-accent-muted` 4.7:1). Today's hero is "Next up".
+- **One bronze action per screen.** Today's "Next up" is a bronze card;
+  summaries that aren't actions (Progress, Exercise "Next time") are tufa
+  cards. Text on bronze is basalt `text-on-accent` (6.9:1; white would be
+  2.85:1), `text-on-accent-muted` 5.4:1. See "Visual system (NITOR)".
 - **Quiet labels:** sentence case, `fg-muted`, no uppercase tracking.
 - **Navigation:** four tabs (Today, Workouts, Exercises, Progress =
   `/insights`). Templates, Import and Settings are a quieter sidebar
@@ -430,12 +438,14 @@ Settings / Apple Health) over a bold, single-focus layout. Rules:
 - **Today** (`app/page.tsx`): "Next up" = `lib/next-up.ts` (the regular
   split — a name repeated in the last 28 days — trained longest ago; one
   tap repeats its latest session), week strip + "N of usual"
-  (`lib/week.ts`, 8-week average) + streak, two insights, three recent
+  (`lib/week.ts`, 8-week average) + streak (plain text, "3 weeks in a
+  row"), two insights, three recent
   workouts with "Today/Yesterday" labels.
 - **Workouts** (v1.3, `app/workouts/page.tsx`): one `ListSection` per
   month ("10 workouts"), rows with a weekday/day date column
-  (`ListRow leading`), "N exercises · duration · location", a trophy with
-  the record count. A round "+" (`StartWorkoutLauncher variant="icon"`)
+  (`ListRow leading`), "N exercises · duration · location", and a bronze
+  rise glyph when the workout set a record (since 2.0; it replaced a
+  trophy with a count). A round "+" (`StartWorkoutLauncher`)
   opens the start sheet.
 - **Workout page** (v1.3, `app/workouts/[id]/page.tsx`,
   `getWorkoutDetail`): eyebrow date (user's zone) + location, a stat strip
@@ -446,7 +456,8 @@ Settings / Apple Health) over a bold, single-focus layout. Rules:
   The change follows double progression (`lib/compare.ts`): the top
   working weight decides; at the same top weight, the total reps done at
   it (bodyweight = 0 kg): "+2.5 kg", "+2 reps", "Same", "First time".
-  Gains are green, drops a quiet grey (`ChangeLabel`).
+  The sign carries direction, not colour: gains travertine, drops and
+  "Same" pumice (`ChangeLabel`).
 - **Exercises** (v1.4, `app/exercises/page.tsx`, `getLibraryOverview`):
   "yours first" (`lib/library.ts`): Recent (last 28 days, newest first,
   with the latest top set and the change vs the session before), Earlier
@@ -472,7 +483,7 @@ Settings / Apple Health) over a bold, single-focus layout. Rules:
   workouts, volume (tonnes), records with deltas. Then a bar chart
   (volume / sets / workouts per day, week or month — buckets in the
   user's zone), Records (one row per exercise per workout: the headline
-  record, "Top weight · 10 Dec"), Moving up (top 5 exercises whose best
+  record, "Heaviest · 10 Dec"), Moving up (top 5 exercises whose best
   set beat the comparison span — weighted sets by estimated 1RM,
   bodyweight by reps, never mixed), and the full insight feed
   (`#insights`, where Today's "More" lands). Two queries (workouts with
@@ -490,9 +501,105 @@ Settings / Apple Health) over a bold, single-focus layout. Rules:
   rows — never `Link`, which would prefetch an export — and "Check
   data", which runs the integrity audit only on request via
   `checkDataAction`; the page itself shows five cheap counts), Account
-  (email, the time zone the app is using, Sign out), version footer. No
+  (email, the time zone the app is using, Sign out), a "NITOR · 2.0.0"
+  colophon on phones (the desktop sidebar shows the version). No
   preferences: the rest timer was removed and kg is the only unit.
 - Rollout complete (v1.2–1.7): every screen uses the quiet-list style.
+
+
+## Visual system (NITOR, v2.0)
+
+The app's identity is NITOR (Latin "I push against"); sources, palette and
+rules are in `docs/brand/README.md`, the rollout plan in `NITOR-PLAN.md`.
+Tokens live in `globals.css` (`@theme`); components use only tokens.
+
+- **Stone grounds:** basalt `bg` #0B0B0C, tufa `surface` (grouped lists),
+  lava `surface-2` (raised: menus, tooltips, chips), hairline `border`.
+  Travertine `fg`, pumice `fg-muted`; `fg-subtle` only directly on bg or
+  surface — inside lava, translucent or tinted grounds use `fg-muted`.
+- **One accent, used for the action.** Aes bronze marks the single action
+  that matters on a screen (Today's card, the log button, the primary
+  button of a sheet or form, the header start/resume), the active tab and
+  the next target. Links, back links, chips, tiles, dots and inputs are
+  neutral; a hover or a selected state never turns bronze. Focus rings are
+  travertine so they separate from bronze fills.
+- **Porphyry is for record moments only**, and only as a fill with
+  `on-record` text (as a text colour it would be 1.8:1).
+- **Semantic colours are de-neoned:** sage success, dull straw warning,
+  cinnabar danger. Cinnabar is the one sanctioned red: destructive actions
+  and errors, as text or tint, never a fill. A destructive control never
+  sits beside a bronze one of the same shape (bronze and cinnabar merge
+  for deuteranopes).
+- **Type:** Geist for the UI with tabular figures; the display face
+  (Marcellus via `next/font`, `.wordmark`, `font-display`) appears at most
+  once per screen, regular weight, tracked capitals.
+- **Guards:** `lib/contrast.test.ts` (WCAG for every ink × ground stack in
+  use, composites included) and `lib/brand-guard.test.ts` (no raw
+  white/black or hex outside `lib/brand/`, no springs, no porphyry text,
+  no translucent focus rings or text inks, no `fg-subtle` on raised or
+  tinted grounds, no trophies or streak flames).
+
+### Name and mark (2.0)
+
+- **Name:** "NITOR" is the manifest name and short name, the default title
+  (`%s · NITOR` for pages), `applicationName` and the Home Screen label;
+  the description is "Strength log.". `robots` is `noindex, nofollow` until
+  the name has trademark clearance.
+- **The mark as code:** `lib/brand/mark.ts` holds the I longa as polygons
+  on a 100-unit grid in three cuts — `master` (UI), `icon` (app icons
+  120 px and up), `favicon` (16–48 px favicon and the 14 px Settings
+  colophon) — with `markPath` and
+  `markBounds`. React and the icon generator both draw from it;
+  `docs/brand/*.svg` are the same drawings for designers.
+  `lib/brand/colors.ts` holds the few brand hex values for places tokens
+  can't reach (manifest, theme colour, generated images, the email).
+- **Components** (`components/brand/mark.tsx`): `Mark` (inline SVG in
+  `currentColor`, decorative unless given a `label`), `Wordmark` (Marcellus
+  capitals with the I stretched into an I longa) and `RecordRise` (the
+  record glyph, made with `createLucideIcon` so it sizes like the other
+  icons and fits `ListRow.icon`).
+- **Placements, once per screen:** the desktop sidebar (mark + wordmark),
+  sign-in (mark + wordmark; the sidebar and tab bar are hidden on
+  `/signin`, so the wordmark never shows twice —
+  `components/layout/app-chrome.tsx` decides where the chrome shows and
+  drops the sidebar padding there; a signed-in visitor gets a "Continue to
+  Today" link instead of the form), a small bronze mark in the Today header on phones (on
+  desktop the sidebar already carries it), and on phones a Settings
+  colophon ("NITOR · 2.0.0", small mark in `fg-subtle`) — a colophon, not
+  an accent.
+- **One list of PWA assets:** `lib/brand/pwa-assets.ts` names every icon
+  and splash and the service worker's precache. `layout.tsx` (apple icon,
+  startup images), `manifest.ts`, the service worker and
+  `scripts/generate-icons.ts` all read it, and `pwa-assets.test.ts` checks
+  that each file exists in `public/`. Files are named `nitor-…`, so the
+  rebrand busts every cache, including iOS's. Seven splash sizes (through
+  the 16/17 Pro, Pro Max and Air). The tab icon is `app/favicon.ico`
+  (favicon cut at 16/32/48); metadata declares only the apple icon so the
+  ICO wins. Regenerate everything with `npx tsx scripts/generate-icons.ts`.
+- **Records without trophies:** no trophy or streak flame anywhere ("3
+  weeks in a row" stays as text). Today and Timeline rows carry a trailing
+  bronze `RecordRise` (with an aria-label, no count). Porphyry appears only
+  on the "new best" insight tile (Today, and the full insights list it
+  links to); standing-best lists (Progress
+  records, exercise Records, which include baselines) are neutral. One
+  vocabulary everywhere — **Heaviest · Est. 1RM · Most reps · Session
+  volume** — from `RECORD_LABELS` and `formatRecordValue` in
+  `lib/record-format.ts`, in `RECORD_ORDER` everywhere except the finish
+  summary, which keeps the server's order until 2.1 regroups it per
+  exercise.
+- **Sign-in email:** Auth.js's built-in magic-link HTML, themed from the
+  top-level `theme` in `auth.ts`: button in bronze ink (`BRAND.bronzeInk`,
+  since bronze fails 3:1 on the email's white page) with travertine text
+  (5.0:1). Fallback sender `NITOR <onboarding@resend.dev>`;
+  `AUTH_EMAIL_FROM` in Vercel overrides it.
+- **Exports** are named `nitor-export-YYYYMMDD.json` and
+  `nitor-sets-YYYYMMDD.csv`, but the archive's `meta.app` stays
+  `"workout-tracker"` (format 1): restore checks it, and a new id would
+  orphan every existing backup. `lib/archive-format.ts` holds the id, the
+  format and `isSupportedArchiveMeta`, shared by export and restore.
+- **Version 2.0.0** changes the service worker cache to `wt-2.0.0` (the
+  `wt-` prefix and the `wt-active-snapshot` key keep their names) and, as
+  every version bump does, discards a stored active-workout snapshot.
 
 ## Export & backup
 
@@ -502,7 +609,10 @@ aliases), workouts (all sets), templates, goals, body metrics. References use
 the alias matcher. Derived data (PRs) is deliberately excluded — it replays
 from history. `meta` carries app version, format version, timestamp, unit
 system, counts, and an embedded **integrity report**. `/api/export/csv` —
-one row per completed set for spreadsheets.
+one row per completed set for spreadsheets. Files download as
+`nitor-export-YYYYMMDD.json` / `nitor-sets-YYYYMMDD.csv` (the user's day);
+`meta.app` stays `"workout-tracker"`, format 1 (`lib/archive-format.ts`),
+so 1.x and 2.x archives restore alike.
 
 ## Integrity tooling
 
@@ -576,15 +686,17 @@ controls are radiogroups with arrow-key navigation and roving tabindex;
 icon-only buttons carry `aria-label`s; charts are `role=img` with
 descriptions and their data is duplicated in the session-history list; motion
 respects `prefers-reduced-motion`; touch targets ≥ 32 px on dense rows,
-40 px for primary logging controls; text contrast ≥ 4.5:1 for body text
-(muted `#9d9da9` on `#0a0a0c` ≈ 7.7:1, subtle `#6b6b78` ≈ 4.6:1). Known
+40 px for primary logging controls; text contrast ≥ 4.5:1, asserted for
+every ink × ground pair in use by `lib/contrast.test.ts` (pumice 5.7:1 on
+basalt; `fg-subtle` 4.95:1 and only directly on bg or surface). Known
 gaps: menus lack arrow-key navigation (Escape + click-outside only); no
 full focus trap inside sheets (focus can tab out); both acceptable for a
 single-user tool, noted for V2.
 
 ## Known limitations
 
-- Single-user by construction (seeded owner); no auth.
+- Single-user by construction (seeded owner, one allowlisted sign-in
+  email; see "Authorization").
 - `toEntryDTO` fetches last-session history per exercise (N+1); at ≤10
   exercises per workout on local SQLite this is single-digit milliseconds —
   revisit only if measured.

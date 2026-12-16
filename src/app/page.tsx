@@ -1,5 +1,6 @@
-import { Dumbbell, Flame, Trophy } from "lucide-react";
+import { Dumbbell } from "lucide-react";
 import Link from "next/link";
+import { Mark, RecordRise } from "@/components/brand/mark";
 import { InsightList } from "@/components/dashboard/insight-list";
 import { NextUpCard } from "@/components/dashboard/next-up-card";
 import { WeekStrip } from "@/components/dashboard/week-strip";
@@ -75,6 +76,10 @@ export default async function TodayPage() {
 
   return (
     <div className="mx-auto max-w-2xl">
+      {/* The mark, once, on Today only. Phone only: from md up the sidebar
+          carries it. -ml-1 lines the foot serif up with the text, since the
+          drawing sits inset in its 100-unit box. */}
+      <Mark size={26} className="mb-3 -ml-1 block text-accent md:hidden" />
       <PageHeader
         eyebrow={today}
         title={`${greeting(zonedParts(now, timeZone).hour)}, ${user.name}`}
@@ -104,14 +109,7 @@ export default async function TodayPage() {
                 ? `This week · ${thisWeek} of ${usual}`
                 : `This week · ${plural(thisWeek, "workout")}`
             }
-            action={
-              streak > 0 && (
-                <span className="flex items-center gap-1">
-                  <Flame className="size-3.5 text-warning" aria-hidden />
-                  {plural(streak, "week")} in a row
-                </span>
-              )
-            }
+            action={streak > 0 && `${plural(streak, "week")} in a row`}
           >
             <WeekStrip trained={trained} todayIndex={weekdayIndex(now, timeZone)} />
           </ListSection>
@@ -120,7 +118,7 @@ export default async function TodayPage() {
             <ListSection
               title="Insights"
               action={
-                <Link href="/insights#insights" className="font-medium text-accent hover:text-accent-hover">
+                <Link href="/insights#insights" className="font-medium text-fg hover:text-fg-muted">
                   More
                 </Link>
               }
@@ -132,7 +130,7 @@ export default async function TodayPage() {
           <ListSection
             title="Recent"
             action={
-              <Link href="/workouts" className="font-medium text-accent hover:text-accent-hover">
+              <Link href="/workouts" className="font-medium text-fg hover:text-fg-muted">
                 View all
               </Link>
             }
@@ -151,13 +149,15 @@ export default async function TodayPage() {
                     .filter(Boolean)
                     .join(" · ")}
                   trailing={
+                    // The rise marks a workout with records; the count is
+                    // for screen readers only.
                     item.prCount > 0 && (
                       <span
-                        className="flex items-center gap-1 text-[0.8125rem] text-warning"
+                        role="img"
+                        className="flex shrink-0 text-accent"
                         aria-label={plural(item.prCount, "record")}
                       >
-                        <Trophy className="size-4" aria-hidden />
-                        {item.prCount > 1 && item.prCount}
+                        <RecordRise className="size-4" aria-hidden />
                       </span>
                     )
                   }

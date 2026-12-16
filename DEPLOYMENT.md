@@ -1,6 +1,7 @@
 # Deployment Runbook
 
-Deploy the workout tracker from scratch using only this document.
+Deploy NITOR from scratch using only this document. (The repo, npm
+package and Vercel project keep the original name, `workout-tracker`.)
 Architecture rationale lives in `V1.1-DESIGN.md`; this is the how.
 
 ## Prerequisites
@@ -18,7 +19,7 @@ Architecture rationale lives in `V1.1-DESIGN.md`; this is the how.
 | `AUTH_SECRET` | Vercel + local | `openssl rand -base64 32` |
 | `AUTH_ALLOWED_EMAIL` | Vercel | The only email allowed to sign in |
 | `AUTH_RESEND_KEY` | Vercel | Resend API key for magic-link emails |
-| `AUTH_EMAIL_FROM` | optional | Sender; defaults to Resend's onboarding sender |
+| `AUTH_EMAIL_FROM` | Vercel (optional) | Sender, e.g. `NITOR <login@yourdomain>`; unset, it is `NITOR <onboarding@resend.dev>`. When set, it overrides the code's default, so the sender name is changed here |
 | `AUTH_DISABLED=1` | **local only** | Skips sign-in in development; refuses to work in production builds |
 
 ## 1 · Database (Neon)
@@ -32,8 +33,10 @@ Architecture rationale lives in `V1.1-DESIGN.md`; this is the how.
 ## 2 · Email (Resend)
 
 1. Create an API key → `AUTH_RESEND_KEY`.
-2. Default sender `onboarding@resend.dev` works immediately; verify your own
-   domain later and set `AUTH_EMAIL_FROM` for nicer emails.
+2. Default sender `NITOR <onboarding@resend.dev>` works immediately; verify
+   your own domain later and set `AUTH_EMAIL_FROM` (keep the `NITOR <…>`
+   display name). The email's button is bronze ink with travertine text,
+   set by `theme` in `src/auth.ts`.
 
 ## 3 · Application (Vercel)
 
@@ -50,8 +53,12 @@ From your machine, pointing at the **production** database:
 
 ```bash
 DATABASE_URL="<pooled>" DIRECT_URL="<direct>" \
-  npm run db:restore -- /path/to/workout-tracker-export-YYYYMMDD.json
+  npm run db:restore -- /path/to/nitor-export-YYYYMMDD.json
 ```
+
+Archives from before 2.0 are named `workout-tracker-export-YYYYMMDD.json`;
+they are the same format (`meta.app` is still `"workout-tracker"`) and
+restore the same way.
 
 The restore recreates everything by name, replays PR history, and finishes
 with the integrity audit — it exits non-zero unless the audit passes. Then:
@@ -72,14 +79,63 @@ DATABASE_URL="<pooled>" npm run db:check
 ## 6 · Install on iPhone
 
 Safari → your Vercel URL → sign in → Share → **Add to Home Screen**.
-Launches standalone with the app icon and splash screen. Desktop
+Launches standalone as "NITOR" with its icon and splash screen. Desktop
 Chrome/Edge: install icon in the address bar.
+
+iOS freezes the name, icon, splash screen and status bar at install. A
+deploy never changes them on an installed app; a release that changes them
+needs a reinstall, as below.
+
+### Shipping 2.0.0 (NITOR) and reinstalling the Home Screen app
+
+2.0.0 renames the app, replaces every icon and splash, and changes the
+sign-in email. No database schema changes.
+
+1. **Before pushing:** in Vercel → Project → Settings → Environment
+   Variables, set `AUTH_EMAIL_FROM` (production) to a `NITOR <…>` sender,
+   e.g. `NITOR <onboarding@resend.dev>` until you have your own domain. The
+   variable overrides the code's default, so an old "Workout Tracker <…>"
+   value would keep the old sender name. Vercel applies variable changes
+   at the next deployment.
+2. **Push only between workouts.** Check that no workout is active
+   (Today's card would read "Resume …"). A deploy halts an open logger's
+   in-memory mutation queue, and the version bump discards the local
+   snapshot of the session, so unsaved sets in an open workout could be
+   lost.
+3. **After the deploy,** sign in with a magic link in Safari (sign out
+   there first if Safari is already signed in). The email should come from
+   "NITOR" and its button should be dark bronze with light text.
+4. **Use 2.0.0 for one workout in the old Home Screen app.** It updates on
+   the next launch or from the "Update ready" toast, and keeps its old name
+   and icon. Until you reinstall, Vercel's instant rollback (Deployments →
+   the 1.8.0 deployment → *Promote*) returns you cleanly to 1.8.0.
+5. **Then reinstall:** remove the Home Screen app (long-press its icon),
+   sign in in Safari, and Share → **Add to Home Screen**. Removing the app
+   deletes its cookies and local storage; your data is on the server and
+   isn't touched. Check the result: the label reads "NITOR", the icon is
+   the bronze mark on basalt, the splash is basalt with the mark.
+
+### Regenerating icons
+
+Icons, iOS splash screens and `src/app/favicon.ico` are generated from the
+mark's geometry (`src/lib/brand/mark.ts`) and the asset list
+(`src/lib/brand/pwa-assets.ts`):
+
+```bash
+npx tsx scripts/generate-icons.ts
+npx vitest run src/lib/brand/pwa-assets.test.ts   # every listed file exists
+```
+
+Commit the generated files. If a drawing changes after release, rename its
+files in `pwa-assets.ts` too, so no cache (iOS's included) serves the old
+image, and reinstall the Home Screen app.
 
 ## Updates & rollback
 
 - **App**: every git push deploys; a new service worker activates on next
   launch (or via the in-app "Update ready" toast — never mid-workout).
-  Rollback: Vercel dashboard → previous deployment → *Promote*.
+  Rollback: Vercel dashboard → previous deployment → *Promote*. A release
+  that changes the name, icons or splash screens needs the reinstall in §6.
 - **Schema**: forward-only, additive migrations. Before anything
   destructive: take a JSON export first.
 - **Data**: Neon point-in-time restore (or restore a JSON archive into a
@@ -103,6 +159,7 @@ new Neon DB → set env → `npx prisma migrate deploy` →
 |---|---|
 | `MissingAdapter` auth error | `VerificationToken` migration not applied — run `prisma migrate deploy` |
 | Sign-in email never arrives | `AUTH_RESEND_KEY` missing/invalid; check Resend dashboard logs |
+| Sign-in email still comes from "Workout Tracker" | `AUTH_EMAIL_FROM` in Vercel still holds the old display name; set it to `NITOR <…>` and redeploy |
 | "This email isn't authorized" | `AUTH_ALLOWED_EMAIL` doesn't match. Case, surrounding quotes, and whitespace are ignored (since 1.1.2), so the address itself differs |
 | "The sign-in email couldn't be sent" | Resend refused it or an auth env var is missing. Vercel → Logs shows the exact `[auth][error]` / `[signin]` line. Resend's default sender `onboarding@resend.dev` only delivers to the email address of the Resend account owner |
 | Prisma "too many connections" | App is using the direct URL — `DATABASE_URL` must be the pooled string |

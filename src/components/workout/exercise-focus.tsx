@@ -27,6 +27,7 @@ import {
   setHeading,
   targetLabel,
 } from "@/lib/logger-view";
+import { EASE } from "@/lib/motion";
 import { cn, formatWeight, setTypeLabels } from "@/lib/utils";
 import type { EntryDTO, SetDTO } from "@/types/workout";
 import { ChangeLabel } from "./change-label";
@@ -82,7 +83,7 @@ function ProgressStrip({
               <span
                 className={cn(
                   "block h-full rounded-full transition-[width] duration-300",
-                  isEntryDone(entry) ? "bg-success" : "bg-accent",
+                  isEntryDone(entry) ? "bg-fg" : "bg-fg-muted",
                 )}
                 style={{ width: `${total > 0 ? (done / total) * 100 : 0}%` }}
               />
@@ -140,7 +141,7 @@ function ValueCard({
           onKeyDown={(event) => {
             if (event.key === "Enter") commit();
           }}
-          className="my-1 h-10 w-24 rounded-field border border-accent bg-bg text-center text-2xl font-semibold tabular-nums outline-none"
+          className="my-1 h-10 w-24 rounded-field border border-fg-muted bg-bg text-center text-2xl font-semibold tabular-nums outline-none"
         />
       ) : (
         <button
@@ -303,9 +304,9 @@ export function ExerciseFocus({
             initial={{ opacity: 0, y: -6 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0 }}
-            className="mb-3 flex w-full items-center gap-2.5 rounded-card bg-success-soft px-4 py-2.5 text-left"
+            className="mb-3 flex w-full items-center gap-2.5 rounded-card bg-surface px-4 py-2.5 text-left"
           >
-            <Check className="size-4 shrink-0 text-success" aria-hidden />
+            <Check className="size-4 shrink-0 text-fg-muted" aria-hidden />
             <span className="min-w-0 flex-1 truncate text-sm">
               {finished.exercise.name} done
               <span className="text-fg-muted tabular-nums"> · {loggedLabel(finished)}</span>
@@ -321,30 +322,20 @@ export function ExerciseFocus({
           initial={{ opacity: 0, x: 12 }}
           animate={{ opacity: 1, x: 0 }}
           exit={{ opacity: 0, x: -12 }}
-          transition={{ duration: 0.16 }}
+          transition={{ duration: 0.16, ease: EASE }}
         >
           <div className="mb-4 flex items-start justify-between gap-3">
             <div className="min-w-0">
               <p className="text-[0.8125rem] text-fg-muted">
                 Exercise {index + 1} of {entries.length}
-                {entry.supersetGroup !== null && <span className="text-accent"> · Superset</span>}
+                {entry.supersetGroup !== null && " · Superset"}
               </p>
               <h2 className="text-[1.375rem] leading-tight font-semibold tracking-tight">
                 {entry.exercise.name}
               </h2>
               <p className="mt-0.5 text-[0.9375rem]">
                 {nextSet ? (
-                  <span
-                    className={cn(
-                      nextSet.type === "WARMUP"
-                        ? "text-warning"
-                        : nextSet.type === "DROPSET"
-                          ? "text-accent"
-                          : "text-fg-muted",
-                    )}
-                  >
-                    {setHeading(entry, nextIndex)}
-                  </span>
+                  <span className="text-fg-muted">{setHeading(entry, nextIndex)}</span>
                 ) : done ? (
                   <span className="text-fg-muted">
                     Done
@@ -404,7 +395,7 @@ export function ExerciseFocus({
                 const value = event.target.value.trim();
                 handlers.onNotes(entry.id, value === "" ? null : value);
               }}
-              className="mb-3 w-full resize-none rounded-card bg-surface px-4 py-3 text-sm outline-none placeholder:text-fg-subtle focus:ring-2 focus:ring-accent/40"
+              className="mb-3 w-full resize-none rounded-card bg-surface px-4 py-3 text-sm outline-none placeholder:text-fg-subtle focus:ring-2 focus:ring-fg-muted"
             />
           )}
 
@@ -446,7 +437,7 @@ export function ExerciseFocus({
                   key={type}
                   type="button"
                   onClick={() => handlers.onAddSet(entry, type)}
-                  className="rounded-lg px-2.5 py-1.5 text-[0.8125rem] font-medium text-accent hover:bg-surface-2"
+                  className="rounded-lg px-2.5 py-1.5 text-[0.8125rem] font-medium text-fg hover:bg-surface-2"
                 >
                   {type === "WORKING" ? "+ Set" : "+ Warm-up"}
                 </button>
@@ -464,7 +455,7 @@ export function ExerciseFocus({
             type="button"
             onClick={runAction}
             whileTap={{ scale: 0.98 }}
-            className="flex h-14 w-full items-center justify-center gap-2 rounded-card bg-accent-strong px-4 text-base font-semibold text-white tabular-nums active:bg-accent"
+            className="flex h-14 w-full items-center justify-center gap-2 rounded-card bg-accent-strong px-4 text-base font-semibold text-on-accent tabular-nums active:bg-accent-pressed"
           >
             <ActionIcon className="size-5 shrink-0" aria-hidden />
             <span className="truncate">{actionLabel}</span>

@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import type { Metadata } from "next";
 import { auth } from "@/auth";
+import { Mark } from "@/components/brand/mark";
 import { DataCheck } from "@/components/settings/data-check";
 import { ListGroup, ListRow, ListSection } from "@/components/ui/list";
 import { PageHeader } from "@/components/ui/page-header";
@@ -44,14 +45,12 @@ export default async function SettingsPage() {
           <ListRow
             href="/templates"
             icon={ClipboardList}
-            tone="accent"
             title="Templates"
             subtitle={counts.templates > 0 ? plural(counts.templates, "template") : "Reusable workout plans"}
           />
           <ListRow
             href="/import"
             icon={Upload}
-            tone="accent"
             title="Import from Notes"
             subtitle="Paste or undo imports"
           />
@@ -64,7 +63,6 @@ export default async function SettingsPage() {
             href="/api/export/json"
             download
             icon={FileJson}
-            tone="accent"
             title="Download archive"
             subtitle="All your data, as JSON"
             trailing={downloadIcon}
@@ -73,7 +71,6 @@ export default async function SettingsPage() {
             href="/api/export/csv"
             download
             icon={FileSpreadsheet}
-            tone="accent"
             title="Download sets"
             subtitle="Every set, as CSV"
             trailing={downloadIcon}
@@ -113,7 +110,13 @@ export default async function SettingsPage() {
         </ListGroup>
       </ListSection>
 
-      <p className="text-center text-xs text-fg-subtle">Workout Tracker {APP_VERSION}</p>
+      {/* Colophon, not an accent: phone only, since the desktop sidebar
+          already carries the name and version. The favicon cut holds up at
+          14 px; the lift stands the N on the text's baseline. */}
+      <p className="flex items-center justify-center gap-1 text-xs text-fg-subtle md:hidden">
+        <Mark size={14} cut="favicon" className="-translate-y-[8%]" />
+        NITOR · {APP_VERSION}
+      </p>
     </div>
   );
 }

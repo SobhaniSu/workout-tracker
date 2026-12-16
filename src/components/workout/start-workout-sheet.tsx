@@ -2,12 +2,12 @@
 
 // Entry point for every way to begin a session: repeat last, template,
 // empty, or a recent workout. Duplication is a first-class citizen here.
-import { ChevronRight, Loader2, Play, Plus } from "lucide-react";
+import { Loader2, Play, Plus } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Sheet } from "@/components/ui/sheet";
-import { cn, plural } from "@/lib/utils";
+import { plural } from "@/lib/utils";
 import { startWorkoutAction } from "@/server/actions/workouts";
 import type { StartSourcesDTO } from "@/types/workout";
 
@@ -37,22 +37,16 @@ export function useStartWorkout() {
   return { start, busy, error };
 }
 
-export function StartWorkoutLauncher({
-  sources,
-  variant,
-}: {
-  sources: StartSourcesDTO;
-  /** "icon": a round + button for page headers (quiet-lists design). */
-  variant: "hero" | "button" | "icon";
-}) {
+/** The round + button for page headers; Resume while a session is open. */
+export function StartWorkoutLauncher({ sources }: { sources: StartSourcesDTO }) {
   const [open, setOpen] = useState(false);
   const { start, busy, error } = useStartWorkout();
 
-  if (sources.active && variant === "icon") {
+  if (sources.active) {
     return (
       <Link
         href="/workouts/active"
-        className="inline-flex h-9 items-center gap-1.5 rounded-full bg-accent-strong px-3.5 text-sm font-medium text-white"
+        className="inline-flex h-9 items-center gap-1.5 rounded-full bg-accent-strong px-3.5 text-sm font-medium text-on-accent"
       >
         <Play className="size-3.5 fill-current" aria-hidden />
         Resume
@@ -60,81 +54,16 @@ export function StartWorkoutLauncher({
     );
   }
 
-  if (sources.active) {
-    return (
-      <Link
-        href="/workouts/active"
-        className={cn(
-          variant === "hero"
-            ? "flex items-center justify-between rounded-card border border-accent/40 bg-accent-soft px-5 py-4"
-            : "inline-flex h-9 items-center gap-2 rounded-field bg-accent px-4 text-sm font-medium text-white hover:bg-accent-hover",
-        )}
-      >
-        {variant === "hero" ? (
-          <>
-            <span>
-              <span className="flex items-center gap-2 text-sm font-semibold">
-                <span className="relative flex size-2">
-                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-accent opacity-60" />
-                  <span className="relative inline-flex size-2 rounded-full bg-accent" />
-                </span>
-                {sources.active.name} — in progress
-              </span>
-              <span className="mt-0.5 block text-xs text-fg-muted">
-                Pick up where you left off
-              </span>
-            </span>
-            <span className="flex items-center gap-1 text-sm font-medium text-accent">
-              Resume <ChevronRight className="size-4" />
-            </span>
-          </>
-        ) : (
-          <>Resume workout</>
-        )}
-      </Link>
-    );
-  }
-
   return (
     <>
-      {variant === "icon" ? (
-        <button
-          type="button"
-          onClick={() => setOpen(true)}
-          aria-label="Start workout"
-          className="flex size-9 items-center justify-center rounded-full bg-accent-strong text-white transition-transform active:scale-95"
-        >
-          <Plus className="size-5" aria-hidden />
-        </button>
-      ) : variant === "hero" ? (
-        <button
-          type="button"
-          onClick={() => setOpen(true)}
-          className="flex w-full items-center justify-between rounded-card border border-accent/40 bg-accent-soft px-5 py-4 text-left hover:border-accent/70"
-        >
-          <span>
-            <span className="flex items-center gap-2 text-sm font-semibold">
-              <Play className="size-4 text-accent" />
-              Start workout
-            </span>
-            <span className="mt-0.5 block text-xs text-fg-muted">
-              {sources.lastWorkout
-                ? `Repeat ${sources.lastWorkout.name} or start fresh`
-                : "Log your first session"}
-            </span>
-          </span>
-          <ChevronRight className="size-4 text-accent" />
-        </button>
-      ) : (
-        <button
-          type="button"
-          onClick={() => setOpen(true)}
-          className="inline-flex h-9 items-center gap-2 rounded-field bg-accent px-4 text-sm font-medium text-white hover:bg-accent-hover"
-        >
-          <Play className="size-3.5" />
-          Start workout
-        </button>
-      )}
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        aria-label="Start workout"
+        className="flex size-9 items-center justify-center rounded-full bg-accent-strong text-on-accent transition-transform active:scale-95"
+      >
+        <Plus className="size-5" aria-hidden />
+      </button>
 
       <StartWorkoutSheet
         open={open}
@@ -186,7 +115,7 @@ export function StartWorkoutSheet({
             <span className="min-w-0">
               <span className="block text-sm font-semibold">
                 {sources.lastWorkout.name}
-                <span className="ml-2 text-xs font-normal text-fg-subtle">
+                <span className="ml-2 text-xs font-normal text-fg-muted">
                   {sources.lastWorkout.dateLabel}
                 </span>
               </span>
@@ -198,9 +127,9 @@ export function StartWorkoutSheet({
               </span>
             </span>
             {busy ? (
-              <Loader2 className="size-4 shrink-0 animate-spin text-accent" />
+              <Loader2 className="size-4 shrink-0 animate-spin text-fg-muted" />
             ) : (
-              <Play className="size-4 shrink-0 text-accent" />
+              <Play className="size-4 shrink-0 text-fg-muted" />
             )}
           </button>
         </>
@@ -256,7 +185,7 @@ export function StartWorkoutSheet({
               className="flex w-full items-center justify-between rounded-lg px-3 py-2.5 text-left hover:bg-surface-2 disabled:opacity-60"
             >
               <span className="text-sm font-medium">{recent.name}</span>
-              <span className="text-xs text-fg-subtle">
+              <span className="text-xs text-fg-muted">
                 {recent.dateLabel} · {plural(recent.exerciseNames.length, "exercise")}
               </span>
             </button>

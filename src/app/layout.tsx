@@ -1,10 +1,13 @@
 import type { Metadata, Viewport } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { Geist, Geist_Mono, Marcellus } from "next/font/google";
+import { AppMain } from "@/components/layout/app-chrome";
 import { MobileNav } from "@/components/layout/mobile-nav";
 import { Sidebar } from "@/components/layout/sidebar";
 import { ServiceWorkerRegister } from "@/components/pwa/sw-register";
 import { Providers } from "@/components/providers";
 import { TimeZoneSync } from "@/components/timezone-sync";
+import { BRAND } from "@/lib/brand/colors";
+import { ICONS, SPLASHES, splashMedia } from "@/lib/brand/pwa-assets";
 import { APP_VERSION } from "@/lib/version";
 import "./globals.css";
 
@@ -18,47 +21,37 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
+// Display capitals for the NITOR wordmark only (.wordmark). One weight.
+const marcellus = Marcellus({
+  variable: "--font-marcellus",
+  weight: "400",
+  subsets: ["latin"],
+  display: "swap",
+});
+
 export const metadata: Metadata = {
   title: {
-    default: "Workout Tracker",
-    template: "%s · Workout Tracker",
+    default: "NITOR",
+    template: "%s · NITOR",
   },
-  description: "Personal training operating system.",
-  icons: {
-    icon: "/icons/icon-192.png",
-    apple: "/icons/apple-touch-icon.png",
-  },
+  applicationName: "NITOR",
+  description: "Strength log.",
+  // Private until the name is cleared (trademark, domain): no indexing.
+  robots: { index: false, follow: false },
+  // The tab icon is app/favicon.ico (the favicon cut at 16/32/48); only
+  // the Home Screen icon is declared here.
+  icons: { apple: ICONS.appleTouch.src },
   appleWebApp: {
     capable: true,
-    title: "Workouts",
+    title: "NITOR",
     statusBarStyle: "black-translucent",
-    startupImage: [
-      {
-        url: "/icons/splash-1290x2796.png",
-        media:
-          "(device-width: 430px) and (device-height: 932px) and (-webkit-device-pixel-ratio: 3)",
-      },
-      {
-        url: "/icons/splash-1179x2556.png",
-        media:
-          "(device-width: 393px) and (device-height: 852px) and (-webkit-device-pixel-ratio: 3)",
-      },
-      {
-        url: "/icons/splash-1170x2532.png",
-        media:
-          "(device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3)",
-      },
-      {
-        url: "/icons/splash-828x1792.png",
-        media:
-          "(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 2)",
-      },
-    ],
+    startupImage: SPLASHES.map((s) => ({ url: s.src, media: splashMedia(s) })),
   },
 };
 
 export const viewport: Viewport = {
-  themeColor: "#0a0a0c",
+  themeColor: BRAND.basalt,
+  colorScheme: "dark",
 };
 
 export default function RootLayout({
@@ -69,16 +62,12 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
+      className={`${geistSans.variable} ${geistMono.variable} ${marcellus.variable} h-full antialiased`}
     >
       <body className="min-h-dvh">
         <Providers>
           <Sidebar version={APP_VERSION} />
-          <main className="min-h-dvh md:pl-60">
-            <div className="mx-auto w-full max-w-5xl px-5 pt-8 pb-28 md:px-10 md:py-12">
-              {children}
-            </div>
-          </main>
+          <AppMain>{children}</AppMain>
           <MobileNav />
           <ServiceWorkerRegister />
           <TimeZoneSync />

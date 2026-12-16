@@ -5,6 +5,7 @@
 // `relative` container.
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect } from "react";
+import { EASE } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 
 export function Menu({
@@ -41,7 +42,7 @@ export function Menu({
             initial={{ opacity: 0, scale: 0.95, y: -4 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.95, y: -4 }}
-            transition={{ duration: 0.15 }}
+            transition={{ duration: 0.15, ease: EASE }}
             className={cn(
               "absolute top-full right-0 z-30 mt-1 w-48 overflow-hidden rounded-xl border border-border bg-surface-2 py-1 shadow-2xl",
               className,
@@ -75,7 +76,7 @@ export function MenuItem({
       className={cn(
         "block w-full px-3 py-2 text-left text-sm disabled:opacity-40",
         danger
-          ? "text-danger hover:bg-danger-soft"
+          ? "text-danger hover:bg-surface"
           : "text-fg-muted hover:bg-surface hover:text-fg",
       )}
     >

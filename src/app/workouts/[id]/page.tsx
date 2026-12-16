@@ -1,4 +1,3 @@
-import { Trophy } from "lucide-react";
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { BackLink } from "@/components/ui/back-link";
@@ -8,9 +7,9 @@ import { ChangeLabel } from "@/components/workout/change-label";
 import { SetsSummary } from "@/components/workout/sets-summary";
 import { WorkoutActions } from "@/components/workout/workout-actions";
 import { compareTopSets, describeComparison, formatSetsCompact } from "@/lib/compare";
-import { PR_TYPE_LABELS } from "@/lib/constants";
 import { formatDayLabel, formatFullDate } from "@/lib/dates";
 import { setVolumeKg } from "@/lib/formulas";
+import { RECORD_LABELS, RECORD_ORDER } from "@/lib/record-format";
 import { cn, formatWeight, setTypeLabels } from "@/lib/utils";
 import { getTemplates } from "@/server/services/templates";
 import { getWorkoutDetail } from "@/server/services/workouts";
@@ -125,13 +124,11 @@ export default async function WorkoutDetailPage({
                       <span className="text-xs text-fg-subtle">@{set.rpe}</span>
                     )}
                     {set.records.length > 0 && (
-                      <span className="ml-auto flex flex-wrap justify-end gap-x-2 gap-y-0.5 text-xs text-warning">
-                        {set.records.map((type) => (
-                          <span key={type} className="flex items-center gap-1">
-                            <Trophy className="size-3.5" aria-hidden />
-                            {PR_TYPE_LABELS[type]}
-                          </span>
-                        ))}
+                      // Records as plain words, in the one order (lib/record-format).
+                      <span className="ml-auto text-right text-xs text-fg-muted">
+                        {RECORD_ORDER.filter((type) => set.records.includes(type))
+                          .map((type) => RECORD_LABELS[type])
+                          .join(" · ")}
                       </span>
                     )}
                   </div>

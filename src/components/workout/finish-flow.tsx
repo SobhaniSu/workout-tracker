@@ -2,30 +2,19 @@
 
 // Finish confirmation + post-save summary. Drains the mutation queue before
 // finishing so every logged set is persisted ahead of the finalize call.
-import { Check, Loader2, Trophy } from "lucide-react";
+import { Check, Loader2 } from "lucide-react";
 import { motion } from "motion/react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { RecordRise } from "@/components/brand/mark";
 import { Sheet } from "@/components/ui/sheet";
-import { PR_TYPE_LABELS } from "@/lib/constants";
+import { EASE } from "@/lib/motion";
+import { RECORD_LABELS, formatRecordValue } from "@/lib/record-format";
 import { clearSessionSnapshot } from "@/lib/session-snapshot";
 import { formatVolumeKg, formatWeight } from "@/lib/utils";
 import { saveWorkoutAsTemplateAction } from "@/server/actions/templates";
 import { finishWorkoutAction } from "@/server/actions/workouts";
 import type { WorkoutSummaryDTO } from "@/types/workout";
-
-function prValueLabel(pr: WorkoutSummaryDTO["prs"][number]): string {
-  switch (pr.type) {
-    case "MAX_WEIGHT":
-      return `${formatWeight(pr.value)} kg${pr.reps ? ` × ${pr.reps}` : ""}`;
-    case "MAX_E1RM":
-      return `${formatWeight(Math.round(pr.value * 10) / 10)} kg e1RM`;
-    case "MAX_REPS":
-      return `${pr.value} reps`;
-    case "MAX_SESSION_VOLUME":
-      return formatVolumeKg(pr.value);
-  }
-}
 
 export function FinishFlow({
   open,
@@ -107,7 +96,7 @@ export function FinishFlow({
               { label: "Volume", value: formatVolumeKg(summary.totalVolumeKg) },
             ].map((stat) => (
               <div key={stat.label} className="rounded-xl bg-surface-2 px-3 py-2.5">
-                <p className="text-xs text-fg-subtle">{stat.label}</p>
+                <p className="text-xs text-fg-muted">{stat.label}</p>
                 <p className="text-base font-semibold tracking-tight tabular-nums">
                   {stat.value}
                 </p>
@@ -122,20 +111,20 @@ export function FinishFlow({
                   key={`${pr.exerciseName}-${pr.type}`}
                   initial={{ opacity: 0, y: 8 }}
                   animate={{ opacity: 1, y: 0 }}
-                  transition={{ delay: 0.15 + index * 0.08 }}
-                  className="flex items-center justify-between rounded-xl border border-warning/25 bg-warning/8 px-3.5 py-2.5"
+                  transition={{ duration: 0.3, ease: EASE, delay: 0.15 + index * 0.08 }}
+                  className="flex items-center justify-between rounded-xl bg-surface-2 px-3.5 py-2.5"
                 >
                   <span className="flex items-center gap-2.5 text-sm">
-                    <Trophy className="size-4 text-warning" />
+                    <RecordRise className="size-4 shrink-0 text-accent" aria-hidden />
                     <span>
                       <span className="font-medium">{pr.exerciseName}</span>
                       <span className="ml-1.5 text-fg-muted">
-                        {PR_TYPE_LABELS[pr.type]}
+                        {RECORD_LABELS[pr.type]}
                       </span>
                     </span>
                   </span>
                   <span className="text-sm font-semibold tabular-nums">
-                    {prValueLabel(pr)}
+                    {formatRecordValue(pr)}
                   </span>
                 </motion.div>
               ))}
@@ -211,7 +200,7 @@ export function FinishFlow({
             <button
               type="button"
               onClick={handleDone}
-              className="flex-1 rounded-field bg-accent py-2.5 text-sm font-medium text-white hover:bg-accent-hover"
+              className="flex-1 rounded-field bg-accent py-2.5 text-sm font-medium text-on-accent hover:bg-accent-hover"
             >
               Done
             </button>
@@ -223,7 +212,7 @@ export function FinishFlow({
             defaultValue={workoutName}
             aria-label="Workout name"
             onBlur={(event) => onRename(event.target.value)}
-            className="mb-4 w-full rounded-field border border-border bg-bg px-3 py-2 text-sm font-medium outline-none focus:border-accent"
+            className="mb-4 w-full rounded-field border border-border bg-bg px-3 py-2 text-sm font-medium outline-none focus:border-fg-muted"
           />
           <p className="text-sm text-fg-muted">
             {stats.exerciseCount}{" "}
@@ -247,7 +236,7 @@ export function FinishFlow({
               type="button"
               onClick={handleFinish}
               disabled={saving}
-              className="flex flex-1 items-center justify-center gap-2 rounded-field bg-accent py-2.5 text-sm font-medium text-white hover:bg-accent-hover disabled:opacity-60"
+              className="flex flex-1 items-center justify-center gap-2 rounded-field bg-accent py-2.5 text-sm font-medium text-on-accent hover:bg-accent-hover disabled:opacity-60"
             >
               {saving && <Loader2 className="size-4 animate-spin" />}
               {mode === "edit" ? "Save changes" : "Finish"}

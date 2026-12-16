@@ -6,6 +6,7 @@
 // contains no ids), replays PR history, and finishes with the integrity
 // audit — a restore that can't prove itself correct fails loudly.
 import { readFileSync } from "node:fs";
+import { ARCHIVE_APP_ID, ARCHIVE_FORMAT, isSupportedArchiveMeta } from "../src/lib/archive-format";
 import { prisma } from "../src/lib/prisma";
 import { recomputePRsForExercises } from "../src/server/services/prs";
 import { runIntegrityChecks } from "../src/server/services/integrity";
@@ -77,8 +78,11 @@ async function main() {
   const path = process.argv[2];
   if (!path) throw new Error("Usage: npm run db:restore -- <path-to-export.json>");
   const archive = JSON.parse(readFileSync(path, "utf8")) as Archive;
-  if (archive.meta?.app !== "workout-tracker" || archive.meta.format !== 1) {
-    throw new Error("Not a workout-tracker format-1 archive.");
+  // Archives keep the app id "workout-tracker" under the NITOR name too.
+  if (!isSupportedArchiveMeta(archive.meta)) {
+    throw new Error(
+      `Not a supported export archive: expected meta.app "${ARCHIVE_APP_ID}" and meta.format ${ARCHIVE_FORMAT}.`,
+    );
   }
 
   const existingWorkouts = await prisma.workout.count();

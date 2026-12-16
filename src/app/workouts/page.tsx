@@ -18,7 +18,7 @@ export default async function WorkoutsPage() {
   return (
     <div className="mx-auto max-w-2xl">
       <PageHeader title="Workouts">
-        <StartWorkoutLauncher sources={sources} variant="icon" />
+        <StartWorkoutLauncher sources={sources} />
       </PageHeader>
 
       {page.months.length === 0 ? (

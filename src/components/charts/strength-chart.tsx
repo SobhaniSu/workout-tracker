@@ -1,7 +1,9 @@
 "use client";
 
 // Top-set weight and estimated 1RM share one axis (both kg) — two validated
-// series colors, 2px lines, surface-ringed markers, crosshair tooltip.
+// series colors (chart-1/chart-2 in globals.css), 2px lines, surface-ringed
+// markers, crosshair tooltip. The estimate is dashed: a second encoding
+// besides colour, and honest about being derived.
 import {
   CartesianGrid,
   Line,
@@ -14,7 +16,7 @@ import {
 import { monthTicks } from "@/lib/analytics/time-buckets";
 import { formatDayMonth, formatMonthShortYear, formatWeekdayDate } from "@/lib/dates";
 import { formatWeight } from "@/lib/utils";
-import { ChartTooltipCard } from "./chart-tooltip";
+import { ChartTooltipCard, SeriesKey } from "./chart-tooltip";
 
 export type StrengthPoint = {
   t: number;
@@ -23,9 +25,11 @@ export type StrengthPoint = {
 };
 
 const SERIES = {
-  weight: { label: "Top set", color: "var(--color-accent)" },
-  e1rm: { label: "Est. 1RM", color: "var(--color-chart-2)" },
+  weight: { label: "Top set", color: "var(--color-chart-1)", dashed: false },
+  e1rm: { label: "Est. 1RM", color: "var(--color-chart-2)", dashed: true },
 } as const;
+
+const E1RM_DASH = "5 4";
 
 const AXIS_TICK = {
   fill: "var(--color-fg-subtle)",
@@ -60,6 +64,7 @@ function StrengthTooltip({ active, label, payload, timeZone }: TooltipProps & { 
         label: SERIES[key].label,
         value: `${formatWeight(Math.round((item.value as number) * 10) / 10)} kg`,
         color: SERIES[key].color,
+        dashed: SERIES[key].dashed,
       };
     });
   return (
@@ -88,11 +93,7 @@ export function StrengthChart({
             key={series.label}
             className="flex items-center gap-1.5 text-xs text-fg-muted"
           >
-            <span
-              className="inline-block h-0.5 w-4 rounded-full"
-              style={{ background: series.color }}
-              aria-hidden="true"
-            />
+            <SeriesKey color={series.color} dashed={series.dashed} width={16} />
             {series.label}
           </span>
         ))}
@@ -169,6 +170,7 @@ export function StrengthChart({
             <Line
               dataKey="e1rm"
               stroke={SERIES.e1rm.color}
+              strokeDasharray={E1RM_DASH}
               strokeWidth={2}
               strokeLinecap="round"
               strokeLinejoin="round"
@@ -180,6 +182,8 @@ export function StrengthChart({
                       fill: SERIES.e1rm.color,
                       stroke: "var(--color-surface)",
                       strokeWidth: 2,
+                      // Dots inherit the line's dash; keep their ring solid.
+                      strokeDasharray: "none",
                     }
                   : false
               }

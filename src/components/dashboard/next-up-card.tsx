@@ -11,7 +11,7 @@ import type { NextUpDTO, StartSourcesDTO } from "@/types/workout";
 // opens the full start sheet. An open session turns it into Resume.
 
 const HERO =
-  "flex w-full items-center gap-4 rounded-card bg-accent-strong px-5 py-4 text-left text-white transition-transform active:scale-[0.99]";
+  "flex w-full items-center gap-4 rounded-card bg-accent-strong px-5 py-4 text-left text-on-accent transition-transform active:scale-[0.99]";
 
 function HeroText({ eyebrow, title, detail }: { eyebrow: string; title: string; detail: string }) {
   return (
@@ -57,7 +57,7 @@ export function NextUpCard({
           className={HERO}
         >
           <HeroText eyebrow="Next up" title={`Start ${nextUp.name}`} detail={lastLabel ?? ""} />
-          <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-white text-accent-strong">
+          <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-on-accent text-accent">
             {busy ? (
               <Loader2 className="size-5 animate-spin" aria-hidden />
             ) : (
@@ -72,7 +72,7 @@ export function NextUpCard({
             title="Start workout"
             detail={sources.lastWorkout ? `Repeat ${sources.lastWorkout.name} or start fresh` : "Log your first session"}
           />
-          <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-white text-accent-strong">
+          <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-on-accent text-accent">
             <Play className="size-5 translate-x-px fill-current" aria-hidden />
           </span>
         </button>
@@ -86,7 +86,7 @@ export function NextUpCard({
         <button
           type="button"
           onClick={() => setSheetOpen(true)}
-          className="mx-auto mt-2 block rounded-lg px-3 py-1.5 text-[0.8125rem] font-medium text-accent hover:text-accent-hover"
+          className="mx-auto mt-2 block rounded-lg px-3 py-1.5 text-[0.8125rem] font-medium text-fg-muted hover:text-fg"
         >
           Other workout
         </button>

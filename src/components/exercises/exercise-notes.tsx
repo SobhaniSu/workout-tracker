@@ -38,7 +38,7 @@ export function ExerciseNotes({
         aria-label="Exercise notes"
         rows={3}
         onBlur={(event) => void save(event.target.value)}
-        className="block w-full resize-none rounded-card bg-surface px-4 py-3 text-base outline-none placeholder:text-fg-subtle focus:ring-2 focus:ring-accent/50 md:text-sm"
+        className="block w-full resize-none rounded-card bg-surface px-4 py-3 text-base outline-none placeholder:text-fg-subtle focus:ring-2 focus:ring-fg-muted md:text-sm"
       />
     </ListSection>
   );

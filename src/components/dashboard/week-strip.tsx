@@ -30,7 +30,7 @@ export function WeekStrip({ trained, todayIndex }: { trained: boolean[]; todayIn
             className={cn(
               "size-2.5 rounded-full",
               trained[index]
-                ? "bg-accent"
+                ? "bg-fg"
                 : index === todayIndex
                   ? "border border-fg-muted"
                   : "border border-border-strong",

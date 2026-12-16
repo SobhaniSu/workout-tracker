@@ -4,8 +4,9 @@
 // a date column per workout. Renders a union of event kinds — new kinds
 // (body metrics, photos, goals) become new cases in EventRow. Months arrive
 // a page at a time (server/services/analytics.ts getTimeline).
-import { Loader2, Trophy } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { useState } from "react";
+import { RecordRise } from "@/components/brand/mark";
 import { ListGroup, ListRow, ListSection } from "@/components/ui/list";
 import { plural } from "@/lib/utils";
 import { loadEarlierTimelineAction } from "@/server/actions/timeline";
@@ -25,7 +26,7 @@ function WorkoutRow({ event }: { event: TimelineEventDTO }) {
       href={`/workouts/${event.id}`}
       leading={
         <span className="flex flex-col items-center leading-none">
-          <span className="text-[0.6875rem] text-fg-subtle">{event.weekday}</span>
+          <span className="text-[0.6875rem] text-fg-muted">{event.weekday}</span>
           <span className="mt-1 text-[1.0625rem] font-semibold tabular-nums">
             {event.dayOfMonth}
           </span>
@@ -39,13 +40,15 @@ function WorkoutRow({ event }: { event: TimelineEventDTO }) {
         </>
       }
       trailing={
+        // The rise marks a workout with records; the count is for screen
+        // readers only.
         event.prCount > 0 && (
           <span
-            className="flex items-center gap-1 text-[0.8125rem] text-warning tabular-nums"
+            role="img"
+            className="flex shrink-0 text-accent"
             aria-label={plural(event.prCount, "record")}
           >
-            <Trophy className="size-4" aria-hidden />
-            {event.prCount > 1 && event.prCount}
+            <RecordRise className="size-4" aria-hidden />
           </span>
         )
       }
@@ -126,7 +129,7 @@ export function TimelineView({ initial }: { initial: TimelinePageDTO }) {
           type="button"
           onClick={() => void loadEarlier()}
           disabled={loading}
-          className="flex w-full items-center justify-center gap-2 rounded-card bg-surface py-3 text-sm font-medium text-accent transition-colors hover:bg-surface-2 disabled:text-fg-muted"
+          className="flex w-full items-center justify-center gap-2 rounded-card bg-surface py-3 text-sm font-medium text-fg transition-colors hover:bg-surface-2 disabled:text-fg-muted"
         >
           {loading && <Loader2 className="size-4 animate-spin" aria-hidden />}
           {loading ? "Loading…" : "Show earlier months"}

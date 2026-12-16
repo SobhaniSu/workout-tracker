@@ -51,7 +51,7 @@ export function LibraryBrowser({ exercises }: { exercises: LibraryEntryDTO[] }) 
           onChange={(event) => setQuery(event.target.value)}
           placeholder="Search by name or alias"
           aria-label="Search exercises"
-          className="w-full rounded-field bg-surface py-2.5 pr-3 pl-9 text-base outline-none placeholder:text-fg-subtle focus:ring-2 focus:ring-accent/50 md:text-sm"
+          className="w-full rounded-field bg-surface py-2.5 pr-3 pl-9 text-base outline-none placeholder:text-fg-subtle focus:ring-2 focus:ring-fg-muted md:text-sm"
         />
       </label>
 

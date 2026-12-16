@@ -24,7 +24,7 @@ export function NewTemplateButton() {
       type="button"
       disabled={busy}
       onClick={() => void create()}
-      className="inline-flex h-9 items-center gap-2 rounded-field bg-accent px-4 text-sm font-medium text-white hover:bg-accent-hover disabled:opacity-60"
+      className="inline-flex h-9 items-center gap-2 rounded-field bg-accent px-4 text-sm font-medium text-on-accent hover:bg-accent-hover disabled:opacity-60"
     >
       {busy ? <Loader2 className="size-3.5 animate-spin" /> : <Plus className="size-3.5" />}
       New template

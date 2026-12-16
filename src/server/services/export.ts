@@ -2,6 +2,7 @@
 // ids, for portability and human readability); CSV is the flat sets file for
 // spreadsheets. Every export runs the integrity audit and embeds the result —
 // a backup you can't trust isn't a backup.
+import { ARCHIVE_APP_ID, ARCHIVE_FORMAT } from "@/lib/archive-format";
 import { prisma } from "@/lib/prisma";
 import { workoutDayKey, zonedDayKey } from "@/lib/timezone";
 import { APP_VERSION } from "@/lib/version";
@@ -63,9 +64,9 @@ export async function buildExportJson(timeZone: string): Promise<{
 
   const payload = {
     meta: {
-      app: "workout-tracker",
+      app: ARCHIVE_APP_ID,
       version: APP_VERSION,
-      format: 1,
+      format: ARCHIVE_FORMAT,
       exportedAt: new Date().toISOString(),
       units: { weight: "kg", length: "cm" },
       counts: integrity.counts,
@@ -132,7 +133,8 @@ export async function buildExportJson(timeZone: string): Promise<{
   };
 
   return {
-    filename: `workout-tracker-export-${stamp(timeZone)}.json`,
+    // The filename carries the app's name; meta.app above keeps the archive id.
+    filename: `nitor-export-${stamp(timeZone)}.json`,
     json: JSON.stringify(payload, null, 2),
   };
 }
@@ -191,7 +193,7 @@ export async function buildSetsCsv(timeZone: string): Promise<{
   }
 
   return {
-    filename: `workout-tracker-sets-${stamp(timeZone)}.csv`,
+    filename: `nitor-sets-${stamp(timeZone)}.csv`,
     csv: rows.join("\n") + "\n",
   };
 }

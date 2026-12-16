@@ -39,10 +39,11 @@ export function ListGroup({ className, ...props }: React.ComponentProps<"div">) 
 
 const ICON_TONES = {
   neutral: "bg-surface-2 text-fg-muted",
-  accent: "bg-accent-soft text-accent",
   positive: "bg-success-soft text-success",
   warning: "bg-warning/10 text-warning",
   danger: "bg-danger/10 text-danger",
+  // Porphyry is for a record moment (a new best), never a standing best.
+  record: "bg-record text-on-record",
 } as const;
 
 export type ListIconTone = keyof typeof ICON_TONES;

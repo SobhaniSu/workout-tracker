@@ -130,7 +130,7 @@ export type ProgressRecordRowDTO = {
   date: string;
   /** The headline record: "102.75 kg × 10", "15 reps". */
   value: string;
-  /** What the headline is: "Top weight", "Top e1RM" (a top weight usually brings a top e1RM too). */
+  /** What the headline is: "Heaviest", "Est. 1RM" (a heaviest set usually brings an Est. 1RM too). */
   kind: string;
 };
 

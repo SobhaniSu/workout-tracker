@@ -224,7 +224,7 @@ export function ImportFlow({ library }: { library: LibraryExerciseDTO[] }) {
           onChange={(event) => setText(event.target.value)}
           placeholder={"12.03.2023\nPush\nBench Press\n80x8 80x8 77,5x6\n…"}
           rows={12}
-          className="w-full resize-y rounded-card border border-border bg-surface px-4 py-3 font-mono text-sm outline-none placeholder:text-fg-subtle focus:border-accent"
+          className="w-full resize-y rounded-card border border-border bg-surface px-4 py-3 font-mono text-sm outline-none placeholder:text-fg-subtle focus:border-fg-muted"
         />
         {error && (
           <p className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">
@@ -236,7 +236,7 @@ export function ImportFlow({ library }: { library: LibraryExerciseDTO[] }) {
             type="button"
             disabled={busy || text.trim().length === 0}
             onClick={() => void prepare()}
-            className="inline-flex h-10 items-center gap-2 rounded-field bg-accent px-5 text-sm font-medium text-white hover:bg-accent-hover disabled:opacity-50"
+            className="inline-flex h-10 items-center gap-2 rounded-field bg-accent px-5 text-sm font-medium text-on-accent hover:bg-accent-hover disabled:opacity-50"
           >
             {busy ? (
               <Loader2 className="size-4 animate-spin" />
@@ -388,7 +388,7 @@ export function ImportFlow({ library }: { library: LibraryExerciseDTO[] }) {
                   type="checkbox"
                   checked={learn}
                   onChange={(event) => setLearn(event.target.checked)}
-                  className="size-4 accent-[var(--color-accent)]"
+                  className="size-4 accent-[var(--color-fg)]"
                 />
                 Remember these matches, so future imports recognize them
               </label>
@@ -416,7 +416,7 @@ export function ImportFlow({ library }: { library: LibraryExerciseDTO[] }) {
                         [workout.key]: event.target.checked,
                       }))
                     }
-                    className="size-4 accent-[var(--color-accent)]"
+                    className="size-4 accent-[var(--color-fg)]"
                   />
                   {date === null ? (
                     <input
@@ -503,7 +503,7 @@ export function ImportFlow({ library }: { library: LibraryExerciseDTO[] }) {
             type="button"
             disabled={busy || includedCount === 0}
             onClick={() => void commit()}
-            className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-field bg-accent px-5 text-sm font-medium text-white hover:bg-accent-hover disabled:opacity-50"
+            className="inline-flex h-10 flex-1 items-center justify-center gap-2 rounded-field bg-accent px-5 text-sm font-medium text-on-accent hover:bg-accent-hover disabled:opacity-50"
           >
             {busy && <Loader2 className="size-4 animate-spin" />}
             Import {plural(includedCount, "workout")}
@@ -544,7 +544,7 @@ export function ImportFlow({ library }: { library: LibraryExerciseDTO[] }) {
         <div className="mt-5 flex gap-2">
           <Link
             href="/workouts"
-            className="rounded-field bg-accent px-4 py-2.5 text-sm font-medium text-white hover:bg-accent-hover"
+            className="rounded-field bg-accent px-4 py-2.5 text-sm font-medium text-on-accent hover:bg-accent-hover"
           >
             View timeline
           </Link>

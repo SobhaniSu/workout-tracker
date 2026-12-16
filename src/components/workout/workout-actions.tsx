@@ -217,7 +217,7 @@ export function WorkoutActions({
             aria-label="Workout location"
             maxLength={80}
             autoFocus
-            className="w-full rounded-field border border-border bg-surface px-3 py-2.5 outline-none placeholder:text-fg-subtle focus:border-accent md:text-sm"
+            className="w-full rounded-field border border-border bg-surface px-3 py-2.5 outline-none placeholder:text-fg-subtle focus:border-fg-muted md:text-sm"
           />
           {error && <p className="mt-2 text-xs text-danger">{error}</p>}
           <div className="mt-4 flex gap-2">

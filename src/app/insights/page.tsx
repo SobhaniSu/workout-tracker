@@ -1,5 +1,6 @@
-import { CalendarRange, TrendingUp, Trophy } from "lucide-react";
+import { CalendarRange, TrendingUp } from "lucide-react";
 import type { Metadata } from "next";
+import { RecordRise } from "@/components/brand/mark";
 import { InsightList } from "@/components/dashboard/insight-list";
 import { PeriodSwitcher } from "@/components/insights/period-switcher";
 import { ProgressChart } from "@/components/insights/progress-chart";
@@ -74,6 +75,7 @@ export default async function ProgressPage({
             )}
 
             {review.recordRows.length > 0 && (
+              // A list of bests to look back on, not a moment: neutral tiles.
               <ListSection title="Records" action={plural(review.records.current, "record")}>
                 <ShowMore
                   initial={RECORDS_SHOWN}
@@ -83,8 +85,7 @@ export default async function ProgressPage({
                     <ListRow
                       key={row.key}
                       href={`/exercises/${row.exerciseId}`}
-                      icon={Trophy}
-                      tone="warning"
+                      icon={RecordRise}
                       title={row.name}
                       subtitle={`${row.kind} · ${formatCompactDate(new Date(row.date), now, timeZone)}`}
                       trailing={
@@ -106,7 +107,6 @@ export default async function ProgressPage({
                       key={mover.exerciseId}
                       href={`/exercises/${mover.exerciseId}`}
                       icon={TrendingUp}
-                      tone="positive"
                       title={mover.name}
                       subtitle={
                         <span className="tabular-nums">
@@ -114,7 +114,7 @@ export default async function ProgressPage({
                         </span>
                       }
                       trailing={
-                        <span className="shrink-0 text-[0.9375rem] font-medium text-success tabular-nums">
+                        <span className="shrink-0 text-[0.9375rem] font-medium tabular-nums">
                           {mover.change}
                         </span>
                       }
@@ -156,22 +156,22 @@ function Hero({ review }: { review: ProgressReviewDTO }) {
   ];
 
   return (
-    <div className="mb-7 rounded-card bg-accent-strong px-5 py-4 text-white">
+    <div className="mb-7 rounded-card bg-surface px-5 py-4">
       <div className="flex items-baseline justify-between gap-3">
         <h2 className="text-[0.9375rem] font-semibold">{review.title} so far</h2>
-        <p className="text-[0.8125rem] text-on-accent-muted">vs {review.compareLabel}</p>
+        <p className="text-[0.8125rem] text-fg-muted">vs {review.compareLabel}</p>
       </div>
       <dl className="mt-3 grid grid-cols-3 gap-3">
         {stats.map((stat) => (
           <div key={stat.label} className="flex flex-col">
-            <dt className="order-2 text-[0.8125rem] text-on-accent-muted">{stat.label}</dt>
+            <dt className="order-2 text-[0.8125rem] text-fg-muted">{stat.label}</dt>
             <dd className="order-1 text-2xl leading-tight font-semibold tracking-tight tabular-nums">
               {stat.value}
             </dd>
             <dd
               className={cn(
                 "order-3 mt-1 min-h-5 text-[0.8125rem] tabular-nums",
-                stat.delta?.direction === "up" ? "font-medium text-white" : "text-on-accent-muted",
+                stat.delta?.direction === "up" ? "font-medium text-fg" : "text-fg-muted",
               )}
             >
               {stat.delta?.label}

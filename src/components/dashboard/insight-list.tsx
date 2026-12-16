@@ -4,14 +4,14 @@ import {
   Scale,
   Target,
   TrendingUp,
-  Trophy,
   type LucideIcon,
 } from "lucide-react";
+import { RecordRise } from "@/components/brand/mark";
 import { ListGroup, ListRow, type ListIconTone } from "@/components/ui/list";
 import type { DashboardInsightDTO } from "@/types/analytics";
 
 const ICONS: Record<DashboardInsightDTO["type"], LucideIcon> = {
-  pr: Trophy,
+  pr: RecordRise,
   recommendation: Target,
   improvement: TrendingUp,
   neglect: CircleAlert,
@@ -19,11 +19,13 @@ const ICONS: Record<DashboardInsightDTO["type"], LucideIcon> = {
   consistency: CalendarCheck,
 };
 
-/** Records read as gold, next-session targets as the accent; the rest by tone. */
+/** A new best is a record moment, so it gets the porphyry tile; warnings
+ *  keep their tone. Direction (up/down) and targets stay neutral — bronze is
+ *  reserved for the action. */
 function toneOf(insight: DashboardInsightDTO): ListIconTone {
-  if (insight.type === "pr") return "warning";
-  if (insight.type === "recommendation") return "accent";
-  return insight.tone === "positive" ? "positive" : insight.tone;
+  if (insight.type === "pr") return "record";
+  if (insight.type === "consistency") return "neutral";
+  return insight.tone === "warning" ? "warning" : "neutral";
 }
 
 export function InsightList({ insights }: { insights: DashboardInsightDTO[] }) {

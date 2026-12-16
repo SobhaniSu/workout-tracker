@@ -43,7 +43,7 @@ export function SessionHistory({ rows }: { rows: HistoryRow[] }) {
         <button
           type="button"
           onClick={() => setShowAll(true)}
-          className="w-full border-t border-border px-4 py-3 text-sm font-medium text-accent hover:bg-surface-2/60"
+          className="w-full border-t border-border px-4 py-3 text-sm font-medium text-fg hover:bg-surface-2/60"
         >
           Show all {rows.length} sessions
         </button>

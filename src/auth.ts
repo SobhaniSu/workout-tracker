@@ -10,6 +10,7 @@ import type { Adapter } from "next-auth/adapters";
 import Resend from "next-auth/providers/resend";
 import { authConfig } from "./auth.config";
 import { isAllowedEmail } from "@/lib/allowlist";
+import { BRAND } from "@/lib/brand/colors";
 import { prisma } from "@/lib/prisma";
 
 const minimalAdapter: Adapter = {
@@ -57,10 +58,18 @@ const minimalAdapter: Adapter = {
 export const { handlers, auth, signIn, signOut } = NextAuth({
   ...authConfig,
   adapter: minimalAdapter,
+  // Read by the magic-link email (Auth.js passes the top-level theme to the
+  // provider's sendVerificationRequest). The email is a light page, where
+  // bronze fails 3:1, so the button is bronze ink with travertine text.
+  theme: {
+    colorScheme: "light",
+    brandColor: BRAND.bronzeInk,
+    buttonText: BRAND.travertine,
+  },
   providers: [
     Resend({
-      from:
-        process.env.AUTH_EMAIL_FROM ?? "Workout Tracker <onboarding@resend.dev>",
+      // AUTH_EMAIL_FROM (set in Vercel) wins over this fallback.
+      from: process.env.AUTH_EMAIL_FROM ?? "NITOR <onboarding@resend.dev>",
     }),
   ],
   callbacks: {

@@ -11,7 +11,7 @@ import type { PersonalRecordType, SetType } from "@prisma/client";
 import { formatSet } from "./compare";
 import { MONTHS, MONTHS_LONG } from "./dates";
 import { epleyOneRepMax, setVolumeKg } from "./formulas";
-import { RECORD_ORDER, RECORD_SHORT, formatRecordValue } from "./record-format";
+import { RECORD_LABELS, RECORD_ORDER, formatRecordValue } from "./record-format";
 import { calendarOf, dayNumber, startOfDay, zonedDay, zonedParts } from "./timezone";
 import { plural } from "./utils";
 import type {
@@ -243,7 +243,7 @@ function recordRows(records: ReviewRecord[], timeZone: string): ProgressRecordRo
         name: ordered[0].name,
         date: ordered[0].date.toISOString(),
         value: formatRecordValue(ordered[0]),
-        kind: RECORD_SHORT[ordered[0].type],
+        kind: RECORD_LABELS[ordered[0].type],
       };
     })
     .sort((a, b) => b.date.localeCompare(a.date) || a.name.localeCompare(b.name));

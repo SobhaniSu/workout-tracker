@@ -4,13 +4,16 @@
 //   static assets → cache-first · API/actions → network-only ·
 //   navigations → network-first with the /offline fallback.
 // Updates activate on next launch, or via the in-app toast — never mid-set.
+import { PRECACHE } from "@/lib/brand/pwa-assets";
 import { APP_VERSION } from "@/lib/version";
 
 export const dynamic = "force-dynamic";
 
+// The "wt-" cache prefix is plumbing and keeps its pre-NITOR name; activate
+// deletes every cache but the current one, so old versions still go.
 const worker = /* js */ `
 const CACHE = "wt-${APP_VERSION}";
-const PRECACHE = ["/offline", "/icons/icon-192.png"];
+const PRECACHE = ${JSON.stringify(PRECACHE)};
 
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(PRECACHE)));

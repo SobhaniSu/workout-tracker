@@ -34,7 +34,7 @@ export default function OfflinePage() {
       <button
         type="button"
         onClick={() => window.location.reload()}
-        className="mt-5 inline-flex items-center gap-2 rounded-field bg-accent px-4 py-2.5 text-sm font-medium text-white hover:bg-accent-hover"
+        className="mt-5 inline-flex items-center gap-2 rounded-field bg-accent px-4 py-2.5 text-sm font-medium text-on-accent hover:bg-accent-hover"
       >
         <RefreshCw className="size-4" />
         Try again

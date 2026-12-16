@@ -6,37 +6,53 @@
    not editing components. Also consumed by Recharts via var(--color-*). */
 
 @theme {
-  /* Surfaces — near-black neutrals with a hint of blue, Linear-style */
-  --color-bg: #0a0a0c;
-  --color-surface: #121216;
-  --color-surface-2: #1a1a20;
-  --color-border: #232329;
-  --color-border-strong: #34343d;
+  /* NITOR stone palette — warm volcanic neutrals (docs/brand/README.md).
+     Ratios are WCAG contrast; src/lib/contrast.test.ts asserts them. */
+  --color-bg: #0b0b0c; /* basalt */
+  --color-surface: #161615; /* tufa — grouped lists */
+  --color-surface-2: #21201e; /* lava — raised: menus, tooltips, chips */
+  --color-border: #2c2b29; /* hairline */
+  --color-border-strong: #3a3835;
 
-  /* Text */
-  --color-fg: #f4f4f6;
-  --color-fg-muted: #9d9da9;
-  --color-fg-subtle: #6b6b78;
+  /* Text. fg-subtle passes AA only directly on bg or surface (4.95 / 4.55):
+     inside surface-2, translucent or tinted grounds use fg-muted. */
+  --color-fg: #ece6da; /* travertine — 15.8 on bg */
+  --color-fg-muted: #8f8a80; /* pumice — 5.7 on bg, 4.7 on surface-2 */
+  --color-fg-subtle: #847f76;
 
-  /* Accent — iris, used sparingly for primary actions and highlights */
-  --color-accent: #6e79f7;
-  --color-accent-hover: #838dff;
-  --color-accent-soft: #6e79f724;
-  /* Solid accent surface for the one hero action per screen. White on it
-     is 5.4:1 and the muted line (#eceeff) 4.7:1 — both pass WCAG AA. */
-  --color-accent-strong: #4f5ae0;
-  --color-on-accent-muted: #eceeff;
+  /* Aes bronze — the one accent. It marks the single action that matters on
+     a screen; links, chips and tiles stay neutral so bronze keeps meaning.
+     Text on bronze is basalt (6.9:1), never white (2.85:1). */
+  --color-accent: #b8935a;
+  --color-accent-hover: #c9a46b;
+  --color-accent-strong: #b8935a;
+  --color-accent-pressed: #a6824d;
+  --color-accent-soft: color-mix(in oklab, var(--color-accent) 14%, transparent);
+  --color-on-accent: #0b0b0c;
+  --color-on-accent-muted: #2b2418;
 
-  /* Semantic */
-  --color-success: #30d158;
-  --color-success-soft: #30d15821;
-  --color-danger: #ff453a;
-  --color-danger-soft: #ff453a1f;
-  --color-warning: #ffd60a;
+  /* Porphyry — record moments only. Fill only, with on-record text (8.7:1);
+     as a text colour it would be 1.8:1. */
+  --color-record: #6e2233;
+  --color-on-record: #ece6da;
 
-  /* Chart series 2 (series 1 is the accent). Validated as a categorical
-     pair against the dark surface: CVD ΔE 61.5, contrast ≥ 3:1. */
+  /* Semantic, de-neoned to sit with stone and bronze. Cinnabar is the one
+     sanctioned red: destructive actions and errors, text and tint only. */
+  --color-success: #8fb59a; /* sage */
+  --color-success-soft: color-mix(in oklab, var(--color-success) 13%, transparent);
+  --color-danger: #e5674f; /* cinnabar */
+  --color-danger-soft: color-mix(in oklab, var(--color-danger) 12%, transparent);
+  --color-warning: #d2b66e; /* dull straw */
+
+  /* Chart series. Bronze reads too grey for a categorical mark (chroma
+     0.087), so series 1 is a chart bronze. Pair validated with the dataviz
+     validator (OKLab ×100) on bg and surface: CVD ΔE 10.2 (protan), normal
+     19.2, both ≥ 3:1 against the ground. */
+  --color-chart-1: #c08f45;
   --color-chart-2: #0d9488;
+
+  /* Motion: one ease-out, nothing bounces (see src/lib/motion.ts). */
+  --ease-nitor: cubic-bezier(0.22, 1, 0.36, 1);
 
   /* Radii */
   --radius-card: 1rem;
@@ -46,6 +62,9 @@
 @theme inline {
   --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
   --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+  /* Inscriptional capitals — at most once per screen (.wordmark). Marcellus
+     stands in until a type designer draws the NITOR wordmark. */
+  --font-display: var(--font-marcellus), "Times New Roman", serif;
 }
 
 /* ── Base ── */
@@ -67,9 +86,11 @@ body {
   color: var(--color-fg);
 }
 
-/* Keyboard accessibility: one consistent focus ring everywhere. */
+/* Keyboard accessibility: one consistent focus ring everywhere. Travertine,
+   so it separates from bronze fills (a bronze ring vanishes on a bronze
+   button). */
 :focus-visible {
-  outline: 2px solid var(--color-accent);
+  outline: 2px solid var(--color-fg);
   outline-offset: 2px;
   border-radius: 4px;
 }
@@ -100,4 +121,14 @@ a {
 * {
   scrollbar-width: thin;
   scrollbar-color: var(--color-border-strong) transparent;
+}
+
+/* The display face, used at most once per screen. Marcellus ships one
+   weight; never let the browser fake a bold. */
+.wordmark {
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-synthesis: none;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
 }

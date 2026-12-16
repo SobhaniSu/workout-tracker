@@ -92,7 +92,7 @@ export function ExercisePicker({
             {exercise.name}
           </span>
           {viaAlias && (
-            <span className="block text-xs text-fg-subtle">aka {viaAlias}</span>
+            <span className="block text-xs text-fg-muted">aka {viaAlias}</span>
           )}
         </span>
         <span className="flex shrink-0 gap-1">
@@ -113,7 +113,7 @@ export function ExercisePicker({
           value={query}
           onChange={(event) => setQuery(event.target.value)}
           placeholder="Search exercises…"
-          className="w-full rounded-field border border-border bg-bg py-2.5 pr-3 pl-9 text-sm outline-none placeholder:text-fg-subtle focus:border-accent"
+          className="w-full rounded-field border border-border bg-bg py-2.5 pr-3 pl-9 text-sm outline-none placeholder:text-fg-subtle focus:border-fg-muted"
         />
       </div>
 
@@ -126,7 +126,7 @@ export function ExercisePicker({
             className={cn(
               "shrink-0 rounded-full border px-2.5 py-1 text-xs font-medium",
               muscle === m
-                ? "border-accent/50 bg-accent-soft text-accent"
+                ? "border-fg-muted bg-surface-2 text-fg"
                 : "border-border text-fg-muted hover:text-fg",
             )}
           >
@@ -164,7 +164,7 @@ export function ExercisePicker({
           type="button"
           disabled={busy}
           onClick={() => onCreate(trimmed)}
-          className="mt-1 flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm font-medium text-accent hover:bg-surface-2 disabled:opacity-50"
+          className="mt-1 flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-sm font-medium text-fg hover:bg-surface-2 disabled:opacity-50"
         >
           <Plus className="size-4" />
           Create “{trimmed}”

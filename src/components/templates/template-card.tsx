@@ -47,7 +47,7 @@ export function TemplateCard({ template }: { template: TemplateListItemDTO }) {
       <div className="flex items-start justify-between gap-2">
         <Link
           href={`/templates/${template.id}`}
-          className="min-w-0 flex-1 hover:text-accent"
+          className="min-w-0 flex-1 hover:text-fg-muted"
         >
           <h3 className="truncate text-sm font-semibold tracking-tight">
             {template.name}
@@ -60,7 +60,7 @@ export function TemplateCard({ template }: { template: TemplateListItemDTO }) {
               aria-label={`Start ${template.name}`}
               disabled={busy}
               onClick={() => void start()}
-              className="flex size-7 items-center justify-center rounded-md bg-accent-soft text-accent hover:bg-accent/25 disabled:opacity-50"
+              className="flex size-7 items-center justify-center rounded-md bg-surface-2 text-fg hover:bg-border disabled:opacity-50"
             >
               <Play className="size-3.5" />
             </button>
