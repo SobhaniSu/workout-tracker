@@ -12,6 +12,7 @@ import { authConfig } from "./auth.config";
 import { isAllowedEmail } from "@/lib/allowlist";
 import { BRAND } from "@/lib/brand/colors";
 import { prisma } from "@/lib/prisma";
+import { sendSignInEmail, senderWithName } from "@/lib/sign-in-email";
 
 const minimalAdapter: Adapter = {
   async createVerificationToken(token) {
@@ -58,9 +59,8 @@ const minimalAdapter: Adapter = {
 export const { handlers, auth, signIn, signOut } = NextAuth({
   ...authConfig,
   adapter: minimalAdapter,
-  // Read by the magic-link email (Auth.js passes the top-level theme to the
-  // provider's sendVerificationRequest). The email is a light page, where
-  // bronze fails 3:1, so the button is bronze ink with travertine text.
+  // Themes the few Auth.js pages the app doesn't replace (e.g. the sign-out
+  // confirmation at /api/auth/signout): light, with a bronze-ink button.
   theme: {
     colorScheme: "light",
     brandColor: BRAND.bronzeInk,
@@ -68,8 +68,18 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
   },
   providers: [
     Resend({
-      // AUTH_EMAIL_FROM (set in Vercel) wins over this fallback.
-      from: process.env.AUTH_EMAIL_FROM ?? "NITOR <onboarding@resend.dev>",
+      // AUTH_EMAIL_FROM (set in Vercel) wins over the default; a bare address
+      // gets the NITOR name, and a blank value falls back (senderWithName).
+      from: senderWithName(process.env.AUTH_EMAIL_FROM),
+      // Our own email (subject "Sign in to NITOR"), sent the same way.
+      sendVerificationRequest: ({ identifier, provider, url }) =>
+        sendSignInEmail({
+          to: identifier,
+          from: senderWithName(provider.from),
+          apiKey: provider.apiKey,
+          url,
+          maxAgeSeconds: provider.maxAge,
+        }),
     }),
   ],
   callbacks: {

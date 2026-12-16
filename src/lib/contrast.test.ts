@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { EMAIL } from "./brand/colors";
 
 // Guards the NITOR palette: every ink × ground pair the UI actually uses
 // must keep WCAG contrast — text 4.5:1, marks and borders 3:1. Grounds can
@@ -150,5 +151,26 @@ describe("NITOR palette contrast", () => {
     for (const stack of ["bg", "surface", "surface-2"]) {
       expect(contrast("record", stack)).toBeLessThan(NON_TEXT);
     }
+  });
+});
+
+// The sign-in email is a light page with its own literals (lib/brand/colors).
+function hexContrast(a: string, b: string): number {
+  const [hi, lo] = [luminance(hexToRgb(a)), luminance(hexToRgb(b))].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+const EMAIL_PAIRS: [keyof typeof EMAIL, keyof typeof EMAIL, number][] = [
+  ["ink", "card", TEXT],
+  ["muted", "card", TEXT],
+  ["muted", "page", TEXT],
+  ["buttonText", "button", TEXT],
+  // The button against the card it sits on.
+  ["button", "card", NON_TEXT],
+];
+
+describe("sign-in email contrast", () => {
+  it.each(EMAIL_PAIRS)("%s on %s ≥ %s:1", (ink, ground, minimum) => {
+    expect(hexContrast(EMAIL[ink], EMAIL[ground])).toBeGreaterThanOrEqual(minimum);
   });
 });

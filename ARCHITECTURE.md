@@ -587,11 +587,22 @@ Tokens live in `globals.css` (`@theme`); components use only tokens.
   `lib/record-format.ts`, in `RECORD_ORDER` everywhere except the finish
   summary, which keeps the server's order until 2.1 regroups it per
   exercise.
-- **Sign-in email:** Auth.js's built-in magic-link HTML, themed from the
-  top-level `theme` in `auth.ts`: button in bronze ink (`BRAND.bronzeInk`,
-  since bronze fails 3:1 on the email's white page) with travertine text
-  (5.0:1). Fallback sender `NITOR <onboarding@resend.dev>`;
-  `AUTH_EMAIL_FROM` in Vercel overrides it.
+- **Sign-in email** (2.0.1): our own, in `lib/sign-in-email.ts`, wired in
+  as the Resend provider's `sendVerificationRequest` and sent the way
+  Auth.js sends it (same endpoint, same error, so the sign-in action's
+  handling is unchanged). Auth.js's built-in email put the web address in
+  the subject ("Sign in to workout-tracker-….vercel.app"); ours says
+  "Sign in to NITOR" and names the address only in the small print, where
+  it explains something real: a sign-in counts only on the address the
+  link opens, and Vercel serves the app under several. A light page from
+  the `EMAIL` palette in `lib/brand/colors.ts`: button in bronze ink
+  (bronze fails 3:1 on white) with travertine text (5.0:1), checked in
+  `contrast.test.ts`. Fallback sender `NITOR <onboarding@resend.dev>`;
+  `AUTH_EMAIL_FROM` in Vercel overrides it; a bare address gets the NITOR
+  name (`senderWithName`), and a blank value falls back rather than sending
+  from an empty address. The top-level `theme` in
+  `auth.ts` now only styles Auth.js pages the app doesn't replace (the
+  sign-out confirmation at `/api/auth/signout`).
 - **Exports** are named `nitor-export-YYYYMMDD.json` and
   `nitor-sets-YYYYMMDD.csv`, but the archive's `meta.app` stays
   `"workout-tracker"` (format 1): restore checks it, and a new id would

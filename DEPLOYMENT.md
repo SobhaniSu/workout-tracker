@@ -19,7 +19,7 @@ Architecture rationale lives in `V1.1-DESIGN.md`; this is the how.
 | `AUTH_SECRET` | Vercel + local | `openssl rand -base64 32` |
 | `AUTH_ALLOWED_EMAIL` | Vercel | The only email allowed to sign in |
 | `AUTH_RESEND_KEY` | Vercel | Resend API key for magic-link emails |
-| `AUTH_EMAIL_FROM` | Vercel (optional) | Sender, e.g. `NITOR <login@yourdomain>`; unset, it is `NITOR <onboarding@resend.dev>`. When set, it overrides the code's default, so the sender name is changed here |
+| `AUTH_EMAIL_FROM` | Vercel (optional) | Sender, e.g. `NITOR <login@yourdomain>`; unset, it is `NITOR <onboarding@resend.dev>`. When set, it overrides the code's default; a bare address gets the name "NITOR", and a blank value falls back to the default |
 | `AUTH_DISABLED=1` | **local only** | Skips sign-in in development; refuses to work in production builds |
 
 ## 1 · Database (Neon)
@@ -35,8 +35,8 @@ Architecture rationale lives in `V1.1-DESIGN.md`; this is the how.
 1. Create an API key → `AUTH_RESEND_KEY`.
 2. Default sender `NITOR <onboarding@resend.dev>` works immediately; verify
    your own domain later and set `AUTH_EMAIL_FROM` (keep the `NITOR <…>`
-   display name). The email's button is bronze ink with travertine text,
-   set by `theme` in `src/auth.ts`.
+   display name). The email itself (subject "Sign in to NITOR", a
+   bronze-ink button) is `src/lib/sign-in-email.ts`.
 
 ## 3 · Application (Vercel)
 
@@ -160,6 +160,7 @@ new Neon DB → set env → `npx prisma migrate deploy` →
 | `MissingAdapter` auth error | `VerificationToken` migration not applied — run `prisma migrate deploy` |
 | Sign-in email never arrives | `AUTH_RESEND_KEY` missing/invalid; check Resend dashboard logs |
 | Sign-in email still comes from "Workout Tracker" | `AUTH_EMAIL_FROM` in Vercel still holds the old display name; set it to `NITOR <…>` and redeploy |
+| Signed in in Safari, but the Home Screen app asks to sign in again | Vercel serves the app under several addresses (`workout-tracker-neural-network1…`, `…-git-main-…`, …) and a sign-in counts only on the address the link opens (the email names it in its small print). Request the link, open it, and Add to Home Screen all on the same address |
 | "This email isn't authorized" | `AUTH_ALLOWED_EMAIL` doesn't match. Case, surrounding quotes, and whitespace are ignored (since 1.1.2), so the address itself differs |
 | "The sign-in email couldn't be sent" | Resend refused it or an auth env var is missing. Vercel → Logs shows the exact `[auth][error]` / `[signin]` line. Resend's default sender `onboarding@resend.dev` only delivers to the email address of the Resend account owner |
 | Prisma "too many connections" | App is using the direct URL — `DATABASE_URL` must be the pooled string |
